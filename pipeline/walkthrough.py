@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
 
-from .coverage import cached_coverage
+from .coverage import cached_coverage, cached_points
 from .reconstruct_room import DEFAULT_STEPS, REPO, TOOLS, brush_binary, input_kind, reconstruct
 
 
@@ -160,6 +160,14 @@ def create_app(steps: int) -> Flask:
         if not (result / 'scene.ply').is_file():
             abort(404)
         return jsonify(cached_coverage(result))
+
+    @app.get('/room/<uuid:scene_id>/points.bin')
+    def room_points(scene_id):
+        # A sample of scene points so the gesture bridge can check coverage anywhere.
+        result = JOBS / str(scene_id) / 'result'
+        if not (result / 'scene.ply').is_file():
+            abort(404)
+        return cached_points(result), {'Content-Type': 'application/octet-stream'}
 
     @app.get('/room/<uuid:scene_id>/<filename>')
     def room_files(scene_id, filename):

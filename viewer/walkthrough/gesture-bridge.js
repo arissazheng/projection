@@ -5,8 +5,10 @@
 //
 //   palm   (four fingers up)       turn and zoom: moving your hand left/right/up/down
 //                                  from where you opened it turns the view by a matching
-//                                  angle (stopping where the captured data ends); moving
-//                                  it toward the camera moves forward, away moves back.
+//                                  angle; holding it near the edge of the camera frame
+//                                  keeps turning. Turning stops where the captured data
+//                                  ends, judged from the current position. Moving the
+//                                  hand toward the camera moves forward, away moves back.
 //   point  (index up)              zoom only: toward the camera = forward, away = back
 //   peace  (index + middle up)     move back steadily
 //   three  (index + middle + ring) return to the starting position and direction
@@ -24,6 +26,12 @@ import { GestureClient } from '../js/gestures.js';
 
 const params = new URL(location.href).searchParams;
 const TURN_PER_HAND = 55; // degrees of turn per half-frame of hand movement
+// Beyond this share of the way to the frame edge, the hand also turns continuously, so
+// big turns never need the hand to leave the camera's view.
+const EDGE_ZONE = 0.55;
+const EDGE_TURN_SPEED = 70; // degrees per second with the hand at the frame edge
+const MIN_VIEW_FILLED = 0.4; // turning stops when less of the view would show scene data
+const BIN = 5; // degrees per coverage bin
 const PUSH_PER_DOUBLING = 1.5; // scene units moved when the hand's apparent size doubles
 // The tracker can run at under 10 updates/s on a busy laptop. Smoothing the hand and
 // letting the camera follow gently makes it glide between updates instead of jumping.
@@ -45,7 +53,9 @@ const client = new GestureClient(params.get('gestures') ?? 'ws://localhost:8765'
 let canvas = null;
 let camera = null; // { get, set } from the viewer's debug panel hook
 let startView = null; // camera state at load, restored by the reset gesture
-let coverage = DEFAULT_COVERAGE;
+let coverage = DEFAULT_COVERAGE; // allowed turn.yaw / turn.pitch ranges
+let points = null; // Float32Array of x, y, z, weight: a sample of the scene
+let coverageAge = Infinity; // s since coverage was computed from the current position
 let lastTime = performance.now();
 let edge = ''; // why movement stopped, for the badge
 
@@ -132,6 +142,7 @@ function applyPush(state, dt) {
 function onGestureStart(g) {
   edge = '';
   turnAnchor = null;
+  coverageAge = Infinity;
   hand = null;
   handSpeed = 0;
   logSize = null;
@@ -156,11 +167,77 @@ function trackHand(g, dt) {
   hand = { x: nx, y: ny };
 }
 
-function palm() {
+const wrap180 = (a) => ((a + 180) % 360 + 360) % 360 - 180;
+
+/** Run of angle bins around `center` (degrees) whose view window is mostly filled. */
+function allowedRun(angles, weights, center, span, halfView) {
+  const n = Math.round((2 * span) / BIN);
+  const counts = new Float64Array(n);
+  for (let i = 0; i < angles.length; i++) {
+    const b = Math.floor((angles[i] + span) / BIN);
+    if (b >= 0 && b < n) counts[b] += weights[i];
+  }
+  const nonzero = [...counts].filter((c) => c > 0).sort((a, b) => a - b);
+  if (!nonzero.length) return null;
+  const typical = nonzero[Math.floor(nonzero.length / 2)];
+  const filled = counts.map((c) => (c >= 0.1 * typical ? 1 : 0));
+  const w = Math.max(1, Math.round(halfView / BIN));
+  const ok = filled.map((_, i) => {
+    let sum = 0;
+    for (let j = i - w; j <= i + w; j++) sum += span === 180 ? filled[(j + n) % n] : (filled[j] ?? 0);
+    return sum / (2 * w + 1) >= MIN_VIEW_FILLED;
+  });
+  const start = Math.min(n - 1, Math.max(0, Math.floor((center + span) / BIN)));
+  if (!ok[start]) return [center, center];
+  if (span === 180 && ok.every(Boolean)) return [-Infinity, Infinity]; // data all around
+  let lo = start, hi = start;
+  while ((span === 180 || lo > 0) && ok[(lo - 1 + n) % n] && start - lo < n) lo--;
+  while ((span === 180 || hi < n - 1) && ok[(hi + 1) % n] && hi - start < n) hi++;
+  return [lo * BIN - span, (hi + 1) * BIN - span];
+}
+
+/** Allowed turn.yaw / turn.pitch ranges, judged from the camera's current position. */
+function coverageHere(state) {
+  if (!points) return coverage;
+  const [px, py, pz] = state.position;
+  const halfView = (state.fov ?? 35) / 2;
+  const count = points.length / 4;
+  const yaw = new Float64Array(count), pitch = new Float64Array(count), w = new Float64Array(count);
+  for (let i = 0; i < count; i++) {
+    const vx = points[4 * i] - px, vy = points[4 * i + 1] - py, vz = points[4 * i + 2] - pz;
+    // The turn.yaw that would point straight at this point (see direction()).
+    const heading = Math.atan2(-vx, -vz) / RAD;
+    yaw[i] = wrap180(startView.angles[1] - heading - turn.yaw); // relative to now
+    pitch[i] = Math.atan2(vy, Math.hypot(vx, vz)) / RAD - startView.angles[0];
+    w[i] = points[4 * i + 3];
+  }
+  const yawRun = allowedRun(yaw, w, 0, 180, halfView) ?? [0, 0];
+  // Pitch from the points within the current view's horizontal window.
+  const near = [...yaw.keys()].filter((i) => Math.abs(yaw[i]) < 2 * halfView);
+  const pitchRun = allowedRun(near.map((i) => pitch[i]), near.map((i) => w[i]), turn.pitch, 90, halfView)
+    ?? [turn.pitch, turn.pitch];
+  return { yaw: [turn.yaw + yawRun[0], turn.yaw + yawRun[1]], pitch: pitchRun };
+}
+
+function palm(dt) {
   if (!turnAnchor) turnAnchor = { x: hand.x, y: hand.y, yaw: turn.yaw, pitch: turn.pitch };
+  // Recompute coverage when the palm opens and every second while it turns.
+  coverageAge += dt;
+  if (coverageAge > 1) {
+    coverage = coverageHere(camera.get());
+    coverageAge = 0;
+  }
+  // Edge zone: holding the hand near the frame edge keeps turning that way.
+  const edgePush = (v) => (Math.abs(v) <= EDGE_ZONE ? 0 : Math.sign(v) * (Math.abs(v) - EDGE_ZONE) / (1 - EDGE_ZONE));
+  turnAnchor.yaw += edgePush(hand.x) * EDGE_TURN_SPEED * dt;
+  turnAnchor.pitch += edgePush(hand.y) * EDGE_TURN_SPEED * 0.6 * dt;
+
   const yaw = turnAnchor.yaw + (hand.x - turnAnchor.x) * TURN_PER_HAND; // hand right = turn right
   const pitch = turnAnchor.pitch + (hand.y - turnAnchor.y) * TURN_PER_HAND; // hand up = look up
   turnTarget = { yaw: clamp(yaw, coverage.yaw), pitch: clamp(pitch, coverage.pitch) };
+  // At a limit, pull the anchor back so moving the hand the other way responds at once.
+  turnAnchor.yaw += turnTarget.yaw - yaw;
+  turnAnchor.pitch += turnTarget.pitch - pitch;
   edge = turnTarget.yaw !== yaw || turnTarget.pitch !== pitch ? 'edge of captured view' : '';
 }
 
@@ -205,7 +282,7 @@ function update(now) {
 
   if (camera) {
     if (seen && (gesture === 'palm' || gesture === 'point')) trackHand(g, dt);
-    if (seen && gesture === 'palm') palm();
+    if (seen && gesture === 'palm') palm(dt);
     if (seen && (gesture === 'palm' || gesture === 'point')) zoom(g, dt);
     if (gesture === 'peace') pushPending = -BACK_SPEED / FOLLOW; // steady glide backward
     const state = camera.get();
@@ -230,13 +307,18 @@ badge.style.cssText = [
 ].join(';');
 
 async function loadCoverage() {
-  // The viewer URL names the scene file (/room/<id>/scene.ply); coverage sits beside it.
+  // The viewer URL names the scene file (/room/<id>/scene.ply). Coverage from the start
+  // view and a point sample for checking coverage anywhere sit beside it.
   const content = params.get('content');
   if (!content) return;
   try {
     const response = await fetch(content.replace(/scene\.ply$/, 'coverage.json'));
     if (response.ok) coverage = await response.json();
   } catch { /* keep the default range */ }
+  try {
+    const response = await fetch(content.replace(/scene\.ply$/, 'points.bin'));
+    if (response.ok) points = new Float32Array(await response.arrayBuffer());
+  } catch { /* fall back to the start-view coverage */ }
 }
 
 function waitForViewer() {
@@ -252,6 +334,14 @@ function waitForViewer() {
     tapKey('Digit2');
     setTimeout(captureCameraHook, 300);
   }, 500);
+}
+
+if (params.has('gesturedebug')) {
+  // Console access for tuning: gestureBridge.coverageHere(), gestureBridge.state().
+  window.gestureBridge = {
+    coverageHere: () => coverageHere(camera.get()),
+    state: () => ({ turn, turnTarget, turnAnchor, hand, coverage, activeGesture }),
+  };
 }
 
 if (!params.has('nogestures')) {

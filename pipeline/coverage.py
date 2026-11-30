@@ -93,6 +93,33 @@ def compute_coverage(ply: Path, settings: Path) -> dict:
     return {'yaw': [yaw_lo, yaw_hi], 'pitch': [pitch_lo, pitch_hi], 'fov': fov}
 
 
+SAMPLE_POINTS = 30_000
+
+
+def sample_points(ply: Path) -> bytes:
+    """Up to SAMPLE_POINTS splat centers in viewer coordinates, as float32 x, y, z, weight.
+
+    The gesture bridge uses them to work out which directions have data from wherever
+    the camera currently is, not only from the start view.
+    """
+    xyz, opacity = read_positions_and_opacity(ply)
+    keep = opacity > MIN_OPACITY
+    xyz, weight = xyz[keep] * np.array([-1.0, -1.0, 1.0]), opacity[keep]
+    if len(xyz) > SAMPLE_POINTS:
+        pick = np.random.default_rng(0).choice(len(xyz), SAMPLE_POINTS, replace=False, p=weight / weight.sum())
+        xyz, weight = xyz[pick], np.ones(SAMPLE_POINTS)  # opacity is already in the sampling odds
+    return np.column_stack([xyz, weight]).astype('<f4').tobytes()
+
+
+def cached_points(result: Path) -> bytes:
+    cache = result / 'points.bin'
+    if cache.is_file() and cache.stat().st_mtime >= (result / 'scene.ply').stat().st_mtime:
+        return cache.read_bytes()
+    data = sample_points(result / 'scene.ply')
+    cache.write_bytes(data)
+    return data
+
+
 def cached_coverage(result: Path) -> dict:
     cache = result / 'coverage.json'
     if cache.is_file() and cache.stat().st_mtime >= (result / 'scene.ply').stat().st_mtime:
