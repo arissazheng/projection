@@ -44,8 +44,8 @@ const DEPTH_SPEED = 1.5; // scene units per second at full glide
 // Point / peace: a slow constant glide forward / back, sped up by how fast the hand
 // moves toward (point) or away from (peace) the camera.
 const GLIDE_BASE = 0.35; // scene units per second while the gesture is held
-const GLIDE_PER_RATE = 2.0; // extra units/s per unit of hand-size change per second (log)
-const GLIDE_MAX = 3; // scene units per second
+const GLIDE_PER_RATE = 4.5; // extra units/s per unit of hand-size change per second (log)
+const GLIDE_MAX = 5; // scene units per second
 const RATE_SMOOTHING = 6; // 1/s; how quickly a burst of speed fades once the hand stops
 // If the hand vanishes right after looking this much bigger, it most likely got too
 // close for the tracker, so keep gliding forward for a moment instead of stopping.
