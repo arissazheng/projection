@@ -9,8 +9,10 @@
 //                                  keeps turning. Turning stops where the captured data
 //                                  ends, judged from the current position. Moving the
 //                                  hand toward the camera moves forward, away moves back.
-//   point  (index up)              zoom only: toward the camera = forward, away = back
-//   peace  (index + middle up)     move back steadily
+//   point  (index up)              glide forward slowly; moving the hand toward the
+//                                  camera speeds it up, faster for a faster push
+//   peace  (index + middle up)     glide back slowly; moving the hand away from the
+//                                  camera speeds it up, faster for a faster pull
 //   three  (index + middle + ring) return to the starting position and direction
 //   fist / no hand                 hold, so you can reposition your hand
 //
@@ -39,6 +41,12 @@ const PUSH_PER_DOUBLING = 3; // scene units moved when the hand's apparent size 
 const DEPTH_EDGE = Math.log(1.3);
 const DEPTH_FULL = Math.log(1.9); // full glide speed at this size ratio
 const DEPTH_SPEED = 1.5; // scene units per second at full glide
+// Point / peace: a slow constant glide forward / back, sped up by how fast the hand
+// moves toward (point) or away from (peace) the camera.
+const GLIDE_BASE = 0.35; // scene units per second while the gesture is held
+const GLIDE_PER_RATE = 2.0; // extra units/s per unit of hand-size change per second (log)
+const GLIDE_MAX = 3; // scene units per second
+const RATE_SMOOTHING = 6; // 1/s; how quickly a burst of speed fades once the hand stops
 // If the hand vanishes right after looking this much bigger, it most likely got too
 // close for the tracker, so keep gliding forward for a moment instead of stopping.
 const TOO_CLOSE = Math.log(1.25);
@@ -48,14 +56,13 @@ const TOO_CLOSE_GRACE = 1.5; // s
 const HAND_SMOOTHING = 7; // 1/s; filters the hand position
 const SIZE_SMOOTHING = 5; // 1/s; filters the hand size
 const FOLLOW = 6; // 1/s; how quickly the camera catches up with the hand
-const ZOOM_DEAD_ZONE = { palm: 0.3, point: 0.08 }; // ignore slower size changes (log units/s)
+const ZOOM_DEAD_ZONE = 0.3; // palm zoom ignores slower size changes (log units/s)
 const ZOOM_MAX_SIDE_SPEED = 1.2; // no zooming while the hand moves sideways faster (units/s)
 const DROPOUT_GRACE = 0.5; // s; a hand lost this briefly (motion blur) keeps its anchor
 const MAX_DISTANCE = 4; // scene units (the importer scales the camera path to about 3)
 const DEFAULT_COVERAGE = { yaw: [-30, 30], pitch: [-20, 20] }; // if the scene has none
-const BACK_SPEED = 0.8; // scene units per second for the "peace" gesture
 const LABELS = {
-  palm: '✋ Turn & zoom', point: '☝️ Zoom', peace: '✌️ Back',
+  palm: '✋ Turn & zoom', point: '☝️ Forward', peace: '✌️ Back',
   three: '🤟 Reset', fist: '✊ Hold', none: 'No hand',
 };
 
@@ -76,7 +83,7 @@ let turnAnchor = null; // { x, y, yaw, pitch } when the palm opened
 let hand = null; // smoothed { x, y } palm position
 let handSpeed = 0; // smoothed sideways speed of the hand (units/s)
 let activeGesture = 'none'; // gesture being acted on, kept through brief dropouts
-let lostFor = 0; // s since the hand was last seen during palm or point
+let lostFor = 0; // s since the hand was last seen during palm, point or peace
 
 // Zoom: smoothed log of the hand's apparent size, and its value when the gesture began.
 let logSize = null;
@@ -84,6 +91,8 @@ let logSizeStart = null;
 let logSizeRaw = null; // latest unsmoothed value, for spotting a hand that got too close
 let pushPending = 0; // scene units still to move toward the hand's target
 let glide = 0; // steady forward (+) / backward (-) speed this frame, scene units/s
+let lastGlide = 0; // glide while the hand was last seen, kept through brief dropouts
+let sizeRate = 0; // smoothed change of the log hand size per second (+ = coming closer)
 
 // ---------------------------------------------------------------- viewer input
 
@@ -162,6 +171,8 @@ function onGestureStart(g) {
   logSize = null;
   logSizeStart = null;
   logSizeRaw = null;
+  sizeRate = 0;
+  lastGlide = 0;
   pushPending = 0;
   if (g.gesture === 'three' && startView) {
     camera.set(structuredClone(startView));
@@ -258,7 +269,7 @@ function palm(dt) {
 }
 
 /** Zoom: hand toward the camera (it looks bigger) moves forward, away moves back. */
-function zoom(g, gesture, dt) {
+function zoom(g, dt) {
   if (!(g.size > 0)) return;
   const raw = Math.log(g.size);
   logSizeRaw = raw;
@@ -283,8 +294,30 @@ function zoom(g, gesture, dt) {
   // Direct part: doubling the hand's apparent size (about half the distance to the
   // camera) moves PUSH_PER_DOUBLING units, so a faster push moves the camera faster.
   // Slow drift is ignored, more so for the palm, which also tilts while turning.
-  if (Math.abs(change) < ZOOM_DEAD_ZONE[gesture] * dt) return;
+  if (Math.abs(change) < ZOOM_DEAD_ZONE * dt) return;
   pushPending += (change / Math.LN2) * PUSH_PER_DOUBLING;
+}
+
+/** Point / peace: slow constant glide, boosted by how fast the hand moves in or out. */
+function glideZoom(g, gesture, dt) {
+  const dir = gesture === 'point' ? 1 : -1; // forward for point, back for peace
+  if (g.size > 0) {
+    const raw = Math.log(g.size);
+    logSizeRaw = raw;
+    if (logSize === null) {
+      logSize = logSizeStart = raw;
+    } else {
+      const smoothed = logSize + (raw - logSize) * ease(SIZE_SMOOTHING, dt);
+      const rate = (smoothed - logSize) / Math.max(dt, 1e-3);
+      logSize = smoothed;
+      sizeRate += (rate - sizeRate) * ease(RATE_SMOOTHING, dt);
+    }
+  }
+  // Only movement in the gesture's own direction speeds it up: toward the camera for
+  // point, away for peace. Moving the other way just leaves the slow base glide.
+  const boost = Math.max(0, dir * sizeRate);
+  glide = dir * Math.min(GLIDE_MAX, GLIDE_BASE + GLIDE_PER_RATE * boost);
+  lastGlide = glide;
 }
 
 /** True when the hand last looked much bigger than at the start: likely too close. */
@@ -301,7 +334,7 @@ function update(now) {
   const g = client.state;
   // Fast movement can blur the hand so the tracker loses it for a frame or two. Keep
   // acting on palm/point (holding still) through such dropouts so the anchor survives.
-  const steering = activeGesture === 'palm' || activeGesture === 'point';
+  const steering = ['palm', 'point', 'peace'].includes(activeGesture);
   lostFor = g.gesture === 'none' && steering ? lostFor + dt : 0;
   const grace = tooClose() ? TOO_CLOSE_GRACE : DROPOUT_GRACE;
   const gesture = lostFor > 0 && lostFor < grace ? activeGesture : g.gesture;
@@ -313,12 +346,15 @@ function update(now) {
 
   if (camera) {
     glide = 0;
-    if (seen && (gesture === 'palm' || gesture === 'point')) trackHand(g, dt);
-    if (seen && gesture === 'palm') palm(dt);
-    if (seen && (gesture === 'palm' || gesture === 'point')) zoom(g, gesture, dt);
-    // Hand lost right after coming close: it is probably too close to track. Keep going.
-    if (!seen && tooClose()) glide = DEPTH_SPEED;
-    if (gesture === 'peace') glide = -BACK_SPEED;
+    if (seen && gesture === 'palm') {
+      trackHand(g, dt);
+      palm(dt);
+      zoom(g, dt);
+    }
+    if (seen && (gesture === 'point' || gesture === 'peace')) glideZoom(g, gesture, dt);
+    // Hand briefly lost (motion blur, or too close to the camera after a push): keep
+    // gliding as it was. A palm drops out holding still.
+    if (!seen && (gesture === 'point' || gesture === 'peace')) glide = lastGlide;
     const state = camera.get();
     if (state.mode === 'fly') {
       const before = JSON.stringify([state.position, state.angles]);
