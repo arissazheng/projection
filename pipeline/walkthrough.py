@@ -23,6 +23,9 @@ HAND_MODEL = REPO / 'gestures' / 'models'
 DEMO_SCENE = REPO / 'data' / 'room1_scene'
 DEMO_OBJECTS = REPO / 'data' / 'room1_objects'
 OBJECT_BACKGROUND = 'scene_without_objects.ply'
+# Written by `python -m pipeline.hole_fill BACKGROUND objects.json OUT`: the background
+# with the floor or tabletop under each object patched. Served in its place when present.
+OBJECT_BACKGROUND_FILLED = 'scene_without_objects_filled.ply'
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
 
@@ -35,6 +38,13 @@ def object_scene_available(objects: Path, background: Path) -> bool:
             return model.readline(5).strip() == b'ply'
     except FileNotFoundError:
         return False
+
+
+def background_file(folder: Path, filename: str) -> str:
+    """Serve the hole-filled background in place of the plain one when it has been made."""
+    if filename == OBJECT_BACKGROUND and (folder / OBJECT_BACKGROUND_FILLED).is_file():
+        return OBJECT_BACKGROUND_FILLED
+    return filename
 
 
 def create_scene(title: str) -> tuple[Path, dict]:
@@ -184,7 +194,8 @@ def create_app(steps: int) -> Flask:
     def room_object_files(scene_id, filename):
         if filename != 'objects.json' and not filename.endswith('.ply'):
             abort(404)
-        return send_from_directory(JOBS / str(scene_id) / 'result' / 'objects', filename)
+        folder = JOBS / str(scene_id) / 'result' / 'objects'
+        return send_from_directory(folder, background_file(folder, filename))
 
     @app.get('/room/room1')
     def open_demo():
@@ -201,7 +212,7 @@ def create_app(steps: int) -> Flask:
         folder = DEMO_SCENE if filename == OBJECT_BACKGROUND else DEMO_OBJECTS
         if filename != 'objects.json' and not filename.endswith('.ply'):
             abort(404)
-        return send_from_directory(folder, filename)
+        return send_from_directory(folder, background_file(folder, filename))
 
     @app.get('/splat-viewer/<path:filename>')
     def viewer_files(filename):

@@ -13,3 +13,6 @@ __pycache__/
 /photos/
 /.walkthrough-data/
 /viewer/scenes/
+
+# Hole-filled backgrounds: regenerate with python -m pipeline.hole_fill (see README)
+*_filled.ply

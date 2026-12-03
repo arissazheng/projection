@@ -35,12 +35,15 @@ Select **Room 1 · Movable objects** from the scene menu. Choose an object from 
 
 To segment a new capture, run the SAM 3 step in the [Colab notebook](colab/Room_Window_Colab.ipynb) after reconstruction. Open the walkthrough in the notebook to use the generated objects.
 
-Moving an object can expose a gap in the capture. The offline hole-fill tool can patch a flat support surface. For example, generate a patched background for the sample mug.
+Moving an object can expose a gap in the capture: floor or tabletop it covered in every frame. The offline hole-fill tool patches the flat surface under every segmented object (about 30 s for Room 1) and writes a background the walkthrough serves automatically when it exists.
 
 ```bash
 .walkthrough-venv/bin/python -m pipeline.hole_fill \
-  data/room1_scene/scene_without_objects.ply data/room1_objects/object_08_mug.ply /tmp/room1-patched.ply
+  data/room1_scene/scene_without_objects.ply data/room1_objects/objects.json \
+  data/room1_scene/scene_without_objects_filled.ply
 ```
+
+Pass a single object's PLY instead of `objects.json` to patch one object. The patch takes the surrounding surface's colour as seen from above; it has no texture yet, and walls behind objects are not patched. Filled backgrounds are generated files and stay out of Git.
 
 ## Single-photo projection
 
