@@ -1,0 +1,654 @@
+{
+ "scene": "/content/scene/scene.ply",
+ "units": "scene units (camera path ~3 units; not meters)",
+ "prompts": [
+  "mug",
+  "cup",
+  "bottle",
+  "bowl",
+  "plate",
+  "book",
+  "laptop",
+  "keyboard",
+  "phone",
+  "remote control",
+  "lamp",
+  "pillow",
+  "blanket",
+  "chair",
+  "stool",
+  "backpack",
+  "bag",
+  "box",
+  "basket",
+  "plant",
+  "vase",
+  "picture frame",
+  "clock",
+  "speaker",
+  "shoe",
+  "toy"
+ ],
+ "settings": {
+  "work": "/content/work",
+  "scene": "/content/scene/scene.ply",
+  "out": "/content/objects",
+  "min_score": 0.75,
+  "min_frames": 3,
+  "min_views": 3,
+  "min_fraction": 0.5,
+  "min_splats": 100,
+  "depth_tol": 0.05,
+  "max_area_frac": 0.2,
+  "contain": 0.7,
+  "no_cache": false,
+  "window": 40,
+  "overlap": 8,
+  "precision": "float16"
+ },
+ "objects": [
+  {
+   "id": 0,
+   "label": "laptop",
+   "prompts": [
+    "laptop"
+   ],
+   "score": 0.911,
+   "splats": 141,
+   "center": [
+    -0.2549,
+    0.1383,
+    1.1082
+   ],
+   "box_min": [
+    -0.3566,
+    0.1032,
+    0.9322
+   ],
+   "box_max": [
+    -0.1951,
+    0.206,
+    1.3694
+   ],
+   "frames_seen": 10,
+   "best_frame_index": 29,
+   "ply": "object_00_laptop.ply",
+   "sam3_track_ids": [
+    6
+   ]
+  },
+  {
+   "id": 1,
+   "label": "chair",
+   "prompts": [
+    "chair"
+   ],
+   "score": 0.924,
+   "splats": 169,
+   "center": [
+    -0.1296,
+    0.1579,
+    0.9916
+   ],
+   "box_min": [
+    -0.2093,
+    0.0582,
+    0.788
+   ],
+   "box_max": [
+    -0.0761,
+    0.328,
+    1.4187
+   ],
+   "frames_seen": 14,
+   "best_frame_index": 28,
+   "ply": "object_01_chair.ply",
+   "sam3_track_ids": [
+    9
+   ]
+  },
+  {
+   "id": 2,
+   "label": "bottle",
+   "prompts": [
+    "bottle"
+   ],
+   "score": 0.755,
+   "splats": 176,
+   "center": [
+    -2.0028,
+    0.419,
+    2.3027
+   ],
+   "box_min": [
+    -2.1775,
+    0.327,
+    2.1956
+   ],
+   "box_max": [
+    -1.8809,
+    0.6973,
+    2.3424
+   ],
+   "frames_seen": 7,
+   "best_frame_index": 130,
+   "ply": "object_02_bottle.ply",
+   "sam3_track_ids": [
+    300042
+   ]
+  },
+  {
+   "id": 3,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "bowl",
+    "box",
+    "plate"
+   ],
+   "score": 0.958,
+   "splats": 1731,
+   "center": [
+    -0.5464,
+    0.2896,
+    0.7138
+   ],
+   "box_min": [
+    -0.5991,
+    0.2343,
+    0.5493
+   ],
+   "box_max": [
+    -0.4907,
+    0.3494,
+    1.1546
+   ],
+   "frames_seen": 158,
+   "best_frame_index": 52,
+   "ply": "object_03_bottle.ply",
+   "sam3_track_ids": [
+    14,
+    100005,
+    15,
+    22,
+    100006,
+    100007,
+    100009,
+    100020,
+    19,
+    100002
+   ]
+  },
+  {
+   "id": 4,
+   "label": "bowl",
+   "prompts": [
+    "bowl"
+   ],
+   "score": 0.803,
+   "splats": 569,
+   "center": [
+    -0.4497,
+    0.4005,
+    0.6237
+   ],
+   "box_min": [
+    -0.4937,
+    0.3409,
+    0.5904
+   ],
+   "box_max": [
+    -0.4254,
+    0.4314,
+    0.683
+   ],
+   "frames_seen": 28,
+   "best_frame_index": 33,
+   "ply": "object_04_bowl.ply",
+   "sam3_track_ids": [
+    18,
+    100003
+   ]
+  },
+  {
+   "id": 5,
+   "label": "shoe",
+   "prompts": [
+    "shoe"
+   ],
+   "score": 0.795,
+   "splats": 133,
+   "center": [
+    -1.4878,
+    0.0698,
+    2.2841
+   ],
+   "box_min": [
+    -1.494,
+    0.0668,
+    2.2776
+   ],
+   "box_max": [
+    -1.4816,
+    0.0776,
+    2.2957
+   ],
+   "frames_seen": 13,
+   "best_frame_index": 135,
+   "ply": "object_05_shoe.ply",
+   "sam3_track_ids": [
+    400018
+   ]
+  },
+  {
+   "id": 6,
+   "label": "shoe",
+   "prompts": [
+    "shoe"
+   ],
+   "score": 0.801,
+   "splats": 150,
+   "center": [
+    -1.479,
+    0.0685,
+    2.2828
+   ],
+   "box_min": [
+    -1.4831,
+    0.0652,
+    2.2776
+   ],
+   "box_max": [
+    -1.4745,
+    0.0765,
+    2.2886
+   ],
+   "frames_seen": 13,
+   "best_frame_index": 135,
+   "ply": "object_06_shoe.ply",
+   "sam3_track_ids": [
+    400021
+   ]
+  },
+  {
+   "id": 7,
+   "label": "laptop",
+   "prompts": [
+    "laptop"
+   ],
+   "score": 0.935,
+   "splats": 206,
+   "center": [
+    -1.9627,
+    0.818,
+    3.7567
+   ],
+   "box_min": [
+    -2.1188,
+    0.1364,
+    2.9602
+   ],
+   "box_max": [
+    -1.5686,
+    1.083,
+    4.0177
+   ],
+   "frames_seen": 6,
+   "best_frame_index": 153,
+   "ply": "object_07_laptop.ply",
+   "sam3_track_ids": [
+    400028
+   ]
+  },
+  {
+   "id": 8,
+   "label": "mug",
+   "prompts": [
+    "cup",
+    "mug",
+    "plate"
+   ],
+   "score": 0.825,
+   "splats": 165,
+   "center": [
+    -0.6156,
+    0.1859,
+    0.878
+   ],
+   "box_min": [
+    -0.6404,
+    0.1708,
+    0.8596
+   ],
+   "box_max": [
+    -0.5895,
+    0.2449,
+    0.9742
+   ],
+   "frames_seen": 34,
+   "best_frame_index": 60,
+   "ply": "object_08_mug.ply",
+   "sam3_track_ids": [
+    100021,
+    100022,
+    100023
+   ]
+  },
+  {
+   "id": 9,
+   "label": "laptop",
+   "prompts": [
+    "laptop"
+   ],
+   "score": 0.982,
+   "splats": 1682,
+   "center": [
+    -0.8225,
+    0.7966,
+    3.6482
+   ],
+   "box_min": [
+    -1.4619,
+    0.3292,
+    1.9832
+   ],
+   "box_max": [
+    -0.5513,
+    0.9623,
+    4.0992
+   ],
+   "frames_seen": 30,
+   "best_frame_index": 117,
+   "ply": "object_09_laptop.ply",
+   "sam3_track_ids": [
+    100030,
+    200000,
+    300003
+   ]
+  },
+  {
+   "id": 10,
+   "label": "lamp",
+   "prompts": [
+    "lamp"
+   ],
+   "score": 0.769,
+   "splats": 208,
+   "center": [
+    -1.4041,
+    -0.3039,
+    1.9059
+   ],
+   "box_min": [
+    -1.438,
+    -0.399,
+    1.8897
+   ],
+   "box_max": [
+    -1.3699,
+    -0.2759,
+    1.9577
+   ],
+   "frames_seen": 6,
+   "best_frame_index": 66,
+   "ply": "object_10_lamp.ply",
+   "sam3_track_ids": [
+    100032,
+    200002
+   ]
+  },
+  {
+   "id": 11,
+   "label": "chair",
+   "prompts": [
+    "chair"
+   ],
+   "score": 0.865,
+   "splats": 601,
+   "center": [
+    -1.1891,
+    1.1695,
+    3.1082
+   ],
+   "box_min": [
+    -1.4172,
+    0.7612,
+    2.4725
+   ],
+   "box_max": [
+    -0.8453,
+    1.9358,
+    3.4884
+   ],
+   "frames_seen": 43,
+   "best_frame_index": 117,
+   "ply": "object_11_chair.ply",
+   "sam3_track_ids": [
+    100033,
+    200003,
+    300006
+   ]
+  },
+  {
+   "id": 12,
+   "label": "chair",
+   "prompts": [
+    "chair"
+   ],
+   "score": 0.958,
+   "splats": 1131,
+   "center": [
+    -0.024,
+    1.4084,
+    2.904
+   ],
+   "box_min": [
+    -0.2865,
+    1.0002,
+    2.7569
+   ],
+   "box_max": [
+    0.3687,
+    1.8705,
+    3.2128
+   ],
+   "frames_seen": 49,
+   "best_frame_index": 113,
+   "ply": "object_12_chair.ply",
+   "sam3_track_ids": [
+    100035,
+    200005,
+    300007
+   ]
+  },
+  {
+   "id": 13,
+   "label": "chair",
+   "prompts": [
+    "chair"
+   ],
+   "score": 0.965,
+   "splats": 720,
+   "center": [
+    -0.4274,
+    1.041,
+    3.6253
+   ],
+   "box_min": [
+    -0.6951,
+    0.7119,
+    3.2291
+   ],
+   "box_max": [
+    -0.1014,
+    1.4443,
+    3.945
+   ],
+   "frames_seen": 34,
+   "best_frame_index": 111,
+   "ply": "object_13_chair.ply",
+   "sam3_track_ids": [
+    100036,
+    200006,
+    300008
+   ]
+  },
+  {
+   "id": 14,
+   "label": "bag",
+   "prompts": [
+    "bag"
+   ],
+   "score": 0.84,
+   "splats": 1628,
+   "center": [
+    -0.271,
+    1.84,
+    2.752
+   ],
+   "box_min": [
+    -0.3288,
+    1.6581,
+    2.6132
+   ],
+   "box_max": [
+    -0.1093,
+    1.9589,
+    2.8445
+   ],
+   "frames_seen": 29,
+   "best_frame_index": 99,
+   "ply": "object_14_bag.ply",
+   "sam3_track_ids": [
+    100037,
+    200007
+   ]
+  },
+  {
+   "id": 15,
+   "label": "bag",
+   "prompts": [
+    "bag",
+    "box"
+   ],
+   "score": 0.866,
+   "splats": 4716,
+   "center": [
+    -0.0702,
+    1.1279,
+    3.0404
+   ],
+   "box_min": [
+    -1.0286,
+    0.107,
+    2.1593
+   ],
+   "box_max": [
+    0.3027,
+    1.4975,
+    3.5339
+   ],
+   "frames_seen": 88,
+   "best_frame_index": 101,
+   "ply": "object_15_bag.ply",
+   "sam3_track_ids": [
+    100038,
+    200008,
+    300010,
+    300019,
+    100039,
+    200009
+   ]
+  },
+  {
+   "id": 16,
+   "label": "bag",
+   "prompts": [
+    "bag"
+   ],
+   "score": 0.768,
+   "splats": 734,
+   "center": [
+    -0.898,
+    1.1294,
+    2.722
+   ],
+   "box_min": [
+    -0.9608,
+    0.8565,
+    2.5821
+   ],
+   "box_max": [
+    -0.7747,
+    1.4809,
+    2.8659
+   ],
+   "frames_seen": 14,
+   "best_frame_index": 102,
+   "ply": "object_16_bag.ply",
+   "sam3_track_ids": [
+    200023
+   ]
+  },
+  {
+   "id": 17,
+   "label": "keyboard",
+   "prompts": [
+    "keyboard"
+   ],
+   "score": 0.91,
+   "splats": 262,
+   "center": [
+    -0.8114,
+    0.8969,
+    3.8951
+   ],
+   "box_min": [
+    -0.92,
+    0.8347,
+    3.7402
+   ],
+   "box_max": [
+    -0.6381,
+    1.1409,
+    4.0975
+   ],
+   "frames_seen": 12,
+   "best_frame_index": 117,
+   "ply": "object_17_keyboard.ply",
+   "sam3_track_ids": [
+    300004
+   ]
+  },
+  {
+   "id": 18,
+   "label": "laptop",
+   "prompts": [
+    "laptop"
+   ],
+   "score": 0.864,
+   "splats": 307,
+   "center": [
+    -1.458,
+    0.2558,
+    3.0178
+   ],
+   "box_min": [
+    -1.5367,
+    0.183,
+    2.9451
+   ],
+   "box_max": [
+    -1.383,
+    0.4101,
+    3.4443
+   ],
+   "frames_seen": 8,
+   "best_frame_index": 116,
+   "ply": "object_18_laptop.ply",
+   "sam3_track_ids": [
+    300028
+   ]
+  }
+ ]
+}
