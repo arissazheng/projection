@@ -40,4 +40,21 @@ if [[ ! -f "$viewer_dir/package/public/index.js" ]]; then
     rm "$viewer_dir/$archive"
 fi
 
+tracker_dir="$tools_dir/mediapipe"
+if [[ ! -f "$tracker_dir/package/vision_bundle.mjs" ]]; then
+    mkdir -p "$tracker_dir"
+    archive=$(npm --cache "$tools_dir/npm-cache" pack @mediapipe/tasks-vision@0.10.14 \
+        --silent --pack-destination "$tracker_dir")
+    tar -xzf "$tracker_dir/$archive" -C "$tracker_dir"
+    rm "$tracker_dir/$archive"
+fi
+
+model=gestures/models/hand_landmarker.task
+if [[ ! -f "$model" ]]; then
+    mkdir -p "$(dirname "$model")"
+    curl -fsSL 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' \
+        -o "$model.part"
+    mv "$model.part" "$model"
+fi
+
 echo 'Run .walkthrough-venv/bin/python -m pipeline.walkthrough and open http://127.0.0.1:8181/'

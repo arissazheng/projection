@@ -9,16 +9,17 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
 
-from .coverage import cached_coverage, cached_points
 from .reconstruct_room import DEFAULT_STEPS, REPO, TOOLS, brush_binary, input_kind, reconstruct
 
 
 JOBS = REPO / '.walkthrough-data'
 VIEWER = TOOLS / 'supersplat' / 'package' / 'public'
+HAND_TRACKER = TOOLS / 'mediapipe' / 'package'
+HAND_MODEL = REPO / 'gestures' / 'models'
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
 
@@ -149,25 +150,7 @@ def create_app(steps: int) -> Flask:
         scene = JOBS / str(scene_id)
         if not (scene / 'result' / 'scene.ply').is_file():
             abort(404)
-        return redirect(url_for('viewer_files', filename='index.html', noanim='', reticle='',
-                                content=url_for('room_files', scene_id=scene_id, filename='scene.ply'),
-                                settings=url_for('room_files', scene_id=scene_id, filename='settings.json')))
-
-    @app.get('/room/<uuid:scene_id>/coverage.json')
-    def room_coverage(scene_id):
-        # Directions around the start view that contain scene data, for the gesture bridge.
-        result = JOBS / str(scene_id) / 'result'
-        if not (result / 'scene.ply').is_file():
-            abort(404)
-        return jsonify(cached_coverage(result))
-
-    @app.get('/room/<uuid:scene_id>/points.bin')
-    def room_points(scene_id):
-        # A sample of scene points so the gesture bridge can check coverage anywhere.
-        result = JOBS / str(scene_id) / 'result'
-        if not (result / 'scene.ply').is_file():
-            abort(404)
-        return cached_points(result), {'Content-Type': 'application/octet-stream'}
+        return home()
 
     @app.get('/room/<uuid:scene_id>/<filename>')
     def room_files(scene_id, filename):
@@ -178,12 +161,20 @@ def create_app(steps: int) -> Flask:
     @app.get('/splat-viewer/<path:filename>')
     def viewer_files(filename):
         if filename == 'index.html':
-            # Add the hand-gesture bridge to the viewer page. It stays idle until the
-            # gesture server is running, and ?nogestures turns it off.
-            page = (VIEWER / 'index.html').read_text(encoding='utf-8')
-            bridge = '<script type="module" src="/viewer/walkthrough/gesture-bridge.js"></script>'
-            return page.replace('</body>', f'{bridge}\n</body>', 1), {'Content-Type': 'text/html; charset=utf-8'}
+            # Bookmarks from the standalone viewer still open the same room.
+            content = request.args.get('content', '')
+            if content.startswith('/room/') and content.endswith('/scene.ply'):
+                try:
+                    scene_id = UUID(content.removeprefix('/room/').removesuffix('/scene.ply'))
+                except ValueError:
+                    abort(404)
+                return redirect(url_for('open_scene', scene_id=scene_id))
         return send_from_directory(VIEWER, filename)
+
+    @app.get('/hand-tracker/<path:filename>')
+    def hand_tracker_files(filename):
+        folder = HAND_MODEL if filename == 'hand_landmarker.task' else HAND_TRACKER
+        return send_from_directory(folder, filename)
 
     return app
 

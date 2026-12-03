@@ -12,7 +12,7 @@ Use one accessible room to evaluate two ways to explore a capture. The multi-vie
 2. Use COLMAP to match overlapping images, recover camera poses, and correct lens distortion.
 3. Train a Gaussian splat with Brush. Publish it with the starting camera and load it in SuperSplat.
 
-The local server queues builds one at a time and saves finished scenes. The browser renders the saved model as the visitor moves the camera. Capture coverage determines which positions and directions render clearly.
+The local server queues builds one at a time and saves finished scenes. The browser renders the saved model on the import page. Visitors can use the mouse and keyboard or enable browser hand tracking to look around and move forward. Capture coverage determines which positions and directions render clearly.
 
 ### Single-photo projection
 

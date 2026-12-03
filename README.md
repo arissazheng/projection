@@ -11,19 +11,13 @@ bash scripts/setup_walkthrough.sh
 .walkthrough-venv/bin/python -m pipeline.walkthrough
 ```
 
-Open [Room Walkthrough](http://127.0.0.1:8181/). Select one video or 12–500 overlapping photos of the same room, then click **Build walkthrough**. Leave the server running while it aligns the views and trains the scene. When the scene is ready, click **Open walkthrough**.
+Open [Room Walkthrough](http://127.0.0.1:8181/). Click **Import capture**, choose one video or 12–500 overlapping photos of the same room, and click **Build walkthrough**. Leave the server running while it aligns the views and trains the scene. Select a saved scene at the top of the same page to explore it.
 
-| Control | Action |
-| --- | --- |
-| `2` | Enter Fly mode |
-| `W` `A` `S` `D` | Move the camera |
-| Drag or press `G` | Look around with the mouse |
-| `Q` `E` | Change height with mouse look enabled |
-| `R` / `Esc` | Reset the camera / release the mouse |
+Drag to look around, use `W` `A` `S` `D` to move, and press `R` to reset. Movement stays level as you look up or down. **Fullscreen** fills the display with the viewer and keeps the camera inset visible when gestures are enabled.
 
-**Hand gestures.** With `.venv/bin/python -m gestures.server` running, hand movement drives the walkthrough camera. Open your palm and move it sideways or up and down to turn; hold it near the edge of the camera frame to keep turning. Turning stops where the capture runs out of data, judged from the camera's current position. Moving the open palm toward or away from the camera moves forward or back. Hold up your index finger to glide forward slowly, and push it toward the camera to go faster; hold up two fingers to glide back slowly, and pull them away from the camera to go faster. Show three fingers to return to the starting view, and make a fist to hold while you reposition your hand. Movement stops about 4 units from the start. Add `?nogestures` to the viewer URL to turn it off.
+Click **Enable gestures** and allow browser camera access. Move an open palm side to side or up and down to look around. To reposition your hand, close it or lower it. Hold up just your index finger to move forward and lower it to stop. Mouse and keyboard controls are available when your hand is idle. The camera feed and hand tracking run in the tab.
 
-Move slowly through the room while recording. Keep nearby views overlapping and film toward the angles you want to explore. Sparsely captured angles can smear, and Fly mode allows the camera to pass through surfaces.
+Move slowly through the room while recording. Keep nearby views overlapping and film toward the angles you want to explore. Sparsely captured angles can smear, and the camera can pass through surfaces.
 
 Processing runs locally. The app saves finished scenes in `.walkthrough-data/` so they reopen without training. Use `--steps 10000` when starting the server to train new imports longer, or `--steps 2000` for a quick preview of a new capture.
 
