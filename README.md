@@ -1,96 +1,75 @@
 # Room Window
 
-Room Window is a CS 180 project for exploring a captured room in a browser. The multi-view walkthrough builds a 3D scene from a video or photo set. The single-photo viewer uses estimated depth to create parallax for a display or projection.
+Room Window is a CS 180 project for walking through a 3D room built from a video or a set of overlapping photos. The browser app handles capture uploads, camera navigation, and moving segmented objects.
 
-## Multi-view walkthrough
+## Run locally
 
-On Apple Silicon macOS, install `uv` and Node.js with `npm`. Run setup and start the server from the repository root.
+On Apple Silicon macOS, install `uv`. Run setup and start the server from the repository root.
 
 ```bash
 bash scripts/setup_walkthrough.sh
 .walkthrough-venv/bin/python -m pipeline.walkthrough
 ```
 
-Open [Room Walkthrough](http://127.0.0.1:8181/). Click **Import capture**, choose one video or 12–500 overlapping photos of the same room, and click **Build walkthrough**. Leave the server running while it aligns the views and trains the scene. Select a saved scene at the top of the same page to explore it.
+Open the app and select a saved room from the scene menu. Press `Ctrl+C` in the server terminal to stop it. [Open Room Window](http://127.0.0.1:8181/)
 
-Drag to look around, use `W` `A` `S` `D` to move, and press `R` to reset. Movement stays level as you look up or down. **Fullscreen** fills the display with the viewer and keeps the camera inset visible when gestures are enabled.
+### Navigation
 
-Click **Enable gestures** and allow browser camera access. Move an open palm side to side or up and down to look around. To reposition your hand, close it or lower it. Hold up just your index finger to move forward and lower it to stop. Mouse and keyboard controls are available when your hand is idle. The camera feed and hand tracking run in the tab.
+- Drag to look around, use `W` `A` `S` `D` to move, and press `R` to reset. Forward movement stays level as you look up or down.
+- Click **Enable gestures** and allow camera access. Move an open palm to look around. Hold up just your index finger to move forward and lower it to stop.
+- Use **Fullscreen** to present the scene. The camera inset stays visible while gestures are enabled.
 
-Move slowly through the room while recording. Keep nearby views overlapping and film toward the angles you want to explore. Sparsely captured angles can smear, and the camera can pass through surfaces.
+### Capture a room
 
-Processing runs locally. The app saves finished scenes in `.walkthrough-data/` so they reopen without training. Use `--steps 10000` when starting the server to train new imports longer, or `--steps 2000` for a quick preview of a new capture.
+1. Record as you move slowly through the room, keeping nearby views overlapping. Capture the positions and directions you want to explore.
+2. Click **Import capture**, choose one video or 12–500 overlapping photos, and click **Build walkthrough**.
+3. Leave the server running during reconstruction. When the build finishes, open the room from the scene menu.
 
-For video, the importer decodes three candidate frames for each one it keeps and keeps the sharpest. Camera alignment tries COLMAP's global mapper (GLOMAP) first and falls back to incremental mapping if global places fewer than 70% of the frames. Set `WALKTHROUGH_MAPPER=incremental` before starting the server to skip the global mapper. The server log prints a `timing` line for each stage.
+Finished rooms are saved in `.walkthrough-data/`. Start the server with `--steps 2000` for a quicker build or `--steps 10000` for a longer training run. Sparse coverage can smear as you explore, and the camera can pass through surfaces.
 
-### Move segmented objects
+## Segmentation and object movement
 
-With Git LFS installed, download the background for the sample room from the repository root.
+### Try Room 1
+
+If the sample room is missing from the scene menu, fetch its background with Git LFS from the repository root.
 
 ```bash
-git lfs pull --include="data/room1_scene/scene_without_objects.ply"
+git lfs pull --include="data/room1/objects/scene_without_objects.ply"
 ```
 
-Select **Room 1 · Movable objects** from the scene menu. Choose an object from the **Object to move** menu and drag in the viewer to slide it horizontally. The ring marks the selected object. Choose **Explore room** to return to camera controls. Reopening the scene resets object positions.
+Select **Room 1 · Movable objects**, then pick an item from **Object to move**. The ring marks the selected item. Drag to slide it horizontally. Choose **Explore room** to return to camera controls. Reopen the scene to reset object positions.
 
-To segment a new capture, run the SAM 3 step in the [Colab notebook](colab/Room_Window_Colab.ipynb) after reconstruction. Open the walkthrough in the notebook to use the generated objects.
+### Segment a new capture
 
-Moving an object can expose a gap in the capture. The offline hole-fill tool can patch a flat support surface. For example, generate a patched background for the sample mug.
+1. Open the notebook on a GPU runtime. Run Steps 1–5 to set up the repo and reconstruct the room. [Colab notebook](colab/room_window.ipynb)
+2. Add a Colab secret named `HF_TOKEN` from an account with SAM 3 access. In Step 7, enter comma-separated object names or leave the prompt field blank to use the defaults.
+3. Run Step 8 to open the room with the detected objects. Use Step 9 to download the scene and object files.
+
+Moving an object can expose gaps or fragments. The offline hole-fill tool can patch a flat support surface. This command writes a patched background for the sample mug.
 
 ```bash
 .walkthrough-venv/bin/python -m pipeline.hole_fill \
-  data/room1_scene/scene_without_objects.ply data/room1_objects/object_08_mug.ply /tmp/room1-patched.ply
+  data/room1/objects/scene_without_objects.ply \
+  data/room1/objects/object_08_mug.ply /tmp/room1-patched.ply
 ```
-
-## Single-photo projection
-
-Run setup and prepare a scene from the repository root. Substitute your own image path.
-
-```bash
-uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/python -m pipeline.prepare_scene path/to/room.jpg --name room
-python3 -m http.server 8180 -d viewer
-```
-
-Open [Room Window](http://localhost:8180/) and select the scene. The first preparation run downloads the depth model. Use `--model small|base|large`, `--near`, `--far`, and `--edge-threshold` to tune the result. The generated folder in `viewer/scenes/` contains disparity and layer diagnostics.
-
-| Control | Action |
-| --- | --- |
-| Mouse / scroll | Move the virtual eye / adjust distance |
-| `M` | Cycle through Mouse, Head, and Gestures |
-| `0` | Reset the mouse and gesture viewpoint |
-| `1` `2` `3` | Show both layers, foreground only, or background only |
-| `C` | Start or finish projector calibration |
-| `H` / `F` | Toggle the controls / toggle fullscreen |
-
-### Head tracking and gestures
-
-Use **Head** to track the viewer through the browser camera. For hand gestures, run `.venv/bin/python -m gestures.server` in a second terminal and choose **Gestures**. Hold your palm about 40–80 cm from the camera and face it toward the lens. Add `--demo` to cycle through gestures without a camera.
-
-| Gesture | Action |
-| --- | --- |
-| Open palm | Move your hand to steer the view |
-| Index finger | Move forward |
-| Index and middle fingers | Move back |
-| Index, middle, and ring fingers | Reset the view |
-| Fist or no hand | Hold the view |
-
-### Projector calibration
-
-1. Measure the displayed image and set **Screen width** in meters. Set **Reference eye distance** to the usual viewing distance. To match the photo's horizontal field of view, use `screenWidth / (2 * tan(photoHFOV / 2))`.
-2. In **Head** mode, set **Webcam FOV**, **Webcam above screen top**, and **Webcam z offset**. Check the eye position in the HUD from a measured spot.
-3. Tune **Near distance** and **Far distance** to match the room's proportions. The depth estimate has relative scale, so a measured wall distance helps.
-4. Press `C` and drag the corners onto the physical display rectangle. Use `Tab` to change corners, arrow keys to nudge, and `R` to reset the corners.
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `pipeline/` | Capture reconstruction, scene preparation, and the local walkthrough server |
-| `viewer/walkthrough/` | Walkthrough importer and scene library |
-| `viewer/index.html`, `viewer/style.css`, `viewer/js/` | Single-photo viewer, tracking, and calibration |
-| `gestures/` | Hand classification, camera preview, and WebSocket server |
-| `scripts/setup_walkthrough.sh` | Walkthrough dependency setup |
+| `viewer/` | The room browser, gesture controls, and object movement |
+| `pipeline/` | Flask server, room reconstruction, splat file I/O, and offline hole filling |
+| `colab/` | GPU training, SAM 3 segmentation, and the notebook |
+| `data/room1/` | Sample room settings and a bundle of segmented objects |
+| `scripts/` | Local setup and the browser asset installer shared with Colab |
+| `requirements.txt` | Python dependencies shared by local setup and Colab |
 
-See the [project plan](PLAN.md) for architecture and evaluation.
+Room 1 uses the same object bundle layout as a segmented capture. Its `objects/` folder holds `objects.json`, the background `scene_without_objects.ply`, and one PLY per movable object. Local builds and downloaded tools are stored in the ignored `.walkthrough-data/` and `.walkthrough-tools/` directories.
+
+## Architecture and evaluation
+
+Local reconstruction samples sharp frames with FFmpeg, estimates camera poses and corrects lens distortion with COLMAP, and trains a Gaussian splat with Brush. The server queues builds one at a time and serves the result to SuperSplat. COLMAP tries global mapping first and falls back to incremental mapping if fewer than 70% of views align. Set `WALKTHROUGH_MAPPER=incremental` to go straight to incremental mapping. The terminal logs timing for each stage.
+
+The Colab notebook uses CUDA training and SAM 3 to assign splats to objects across views. It exports an object-free background and separate object assets. Gesture-based grabbing, surface-aware placement, and rotation are future work.
+
+For evaluation, record the number of aligned images and build times, then inspect motion between captured views. For novel-view comparisons, capture reference photos from measured floor marks and render from the same positions. Use PSNR, SSIM, or LPIPS to measure image similarity.

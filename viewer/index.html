@@ -4,43 +4,59 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Room Window</title>
-  <link rel="stylesheet" href="style.css">
-  <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
-  </script>
+  <link rel="stylesheet" href="/splat-viewer/index.css">
+  <link rel="stylesheet" href="/viewer/styles.css">
+  <script type="module" src="/viewer/app.js"></script>
 </head>
 <body>
-  <div id="stage">
-    <canvas id="calib-grid"></canvas>
-  </div>
-  <div id="msg"></div>
+  <main>
+    <header class="topbar">
+      <h1>Room Window</h1>
+      <div class="actions">
+        <select id="scene-select" aria-label="Saved scene" hidden></select>
+        <button id="import-button" class="primary" type="button">Import capture</button>
+      </div>
+    </header>
 
-  <div id="panel">
-    <h1>Room Window</h1>
-    <div class="row"><label for="scene">Scene</label>
-      <select id="scene"></select></div>
-    <div class="btns">
-      <button id="mode-mouse" data-mode="mouse">Mouse</button>
-      <button id="mode-webcam" data-mode="webcam">Head</button>
-      <button id="mode-gesture" data-mode="gesture">Gestures</button>
-      <button id="calib">Calibrate</button>
-    </div>
-    <div id="gesture-help" hidden></div>
-    <div class="btns layers">
-      <button data-layers="both">Both layers</button>
-      <button data-layers="fg">Foreground</button>
-      <button data-layers="bg">Background</button>
-    </div>
-    <div id="sliders"></div>
-    <div class="keys">
-      <kbd>H</kbd> hide UI · <kbd>M</kbd> mouse → head → gestures · <kbd>C</kbd> calibrate · <kbd>F</kbd> fullscreen ·
-      <kbd>0</kbd> eye to reference · scroll = eye distance (mouse mode) · <kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> layers ·
-      calibrate: drag corners, arrows nudge, <kbd>R</kbd> reset
-    </div>
-  </div>
-  <div id="hud"></div>
-  <video id="webcam-preview" playsinline muted hidden></video>
+    <section id="stage" aria-label="Room viewer">
+      <div id="render-surface"></div>
+      <div id="object-drag" hidden><div id="object-marker" hidden></div></div>
+      <div id="view-status" class="view-status" role="status">Loading scenes…</div>
+      <div id="viewer-actions" class="actions viewer-actions" hidden>
+        <select id="object-select" aria-label="Object to move" hidden></select>
+        <button id="gesture-button" type="button" aria-controls="camera-inset" aria-expanded="false">Enable gestures</button>
+        <button id="fullscreen-button" type="button">Fullscreen</button>
+      </div>
+      <p id="viewer-notice" class="notice error" role="status"></p>
+      <p id="mouse-help" class="mouse-help" hidden>Drag to look <span>·</span> <kbd>WASD</kbd> to move <span>·</span> <kbd>R</kbd> to reset</p>
+      <p id="object-help" class="mouse-help" hidden>Drag to move the selected object</p>
+      <aside id="camera-inset" class="camera-inset" aria-label="Gesture camera" hidden>
+        <div class="camera-frame">
+          <video id="gesture-video" muted playsinline></video>
+          <p id="gesture-status" class="gesture-status" role="status">Starting camera…</p>
+        </div>
+        <p class="gesture-help">Open palm to look <span>·</span> Index finger to move</p>
+      </aside>
+    </section>
 
-  <script type="module" src="js/main.js"></script>
+    <ul id="builds" aria-label="Capture builds" aria-live="polite" hidden></ul>
+  </main>
+
+  <dialog id="import-dialog" aria-labelledby="import-heading">
+    <form id="import-form">
+      <h2 id="import-heading">Import a capture</h2>
+      <label for="files">Video or photos</label>
+      <input id="files" type="file" name="files" multiple required aria-describedby="capture-hint"
+             accept=".mov,.mp4,.m4v,.avi,.mkv,.webm,.jpg,.jpeg,.png,.webp,.heic,.heif,.tif,.tiff">
+      <p id="capture-hint" class="hint">Choose one video or 12–500 overlapping photos of the same room.</p>
+      <label for="title">Scene name <span class="hint">(optional)</span></label>
+      <input id="title" name="title" type="text" maxlength="80" placeholder="Living room">
+      <p id="import-status" role="status"></p>
+      <div class="actions form-actions">
+        <button id="close-import" type="button">Cancel</button>
+        <button id="build-button" class="primary" type="submit">Build walkthrough</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

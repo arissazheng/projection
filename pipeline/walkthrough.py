@@ -17,21 +17,21 @@ from .reconstruct_room import DEFAULT_STEPS, REPO, TOOLS, brush_binary, input_ki
 
 
 JOBS = REPO / '.walkthrough-data'
-VIEWER = TOOLS / 'supersplat' / 'package' / 'public'
-HAND_TRACKER = TOOLS / 'mediapipe' / 'package'
-HAND_MODEL = REPO / 'gestures' / 'models'
-DEMO_SCENE = REPO / 'data' / 'room1_scene'
-DEMO_OBJECTS = REPO / 'data' / 'room1_objects'
+VIEWER = REPO / 'viewer'
+SUPERSPLAT = TOOLS / 'supersplat' / 'package' / 'public'
+MEDIAPIPE = TOOLS / 'mediapipe'
+DEMO_SCENE = REPO / 'data' / 'room1'
 OBJECT_BACKGROUND = 'scene_without_objects.ply'
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
 
 
-def object_scene_available(objects: Path, background: Path) -> bool:
+def object_scene_available(scene: Path) -> bool:
+    objects = scene / 'objects'
     if not (objects / 'objects.json').is_file():
         return False
     try:
-        with background.open('rb') as model:
+        with (objects / OBJECT_BACKGROUND).open('rb') as model:
             return model.readline(5).strip() == b'ply'
     except FileNotFoundError:
         return False
@@ -92,7 +92,7 @@ def run_scene(scene: Path, base: dict, paths: list[Path], steps: int) -> None:
 
 
 def create_app(steps: int) -> Flask:
-    app = Flask(__name__, static_folder=str(REPO / 'viewer'), static_url_path='/viewer')
+    app = Flask(__name__, static_folder=str(VIEWER), static_url_path='/viewer')
     app.config.update(MAX_CONTENT_LENGTH=1024**3, TRUSTED_HOSTS=['localhost', '127.0.0.1'])
     worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='room-reconstruction')
     active: set[str] = set()
@@ -103,21 +103,20 @@ def create_app(steps: int) -> Flask:
             status.update(state='failed', message='Processing was interrupted. Import the capture again.')
         if status['state'] == 'ready':
             status['url'] = url_for('open_scene', scene_id=scene.name)
-            objects = scene / 'result' / 'objects'
-            if object_scene_available(objects, objects / OBJECT_BACKGROUND):
+            if object_scene_available(scene / 'result'):
                 status['objects'] = True
         return status
 
     @app.get('/')
     def home():
-        return send_from_directory(REPO / 'viewer' / 'walkthrough', 'index.html')
+        return send_from_directory(VIEWER, 'index.html')
 
     @app.get('/api/scenes')
     def list_scenes():
         JOBS.mkdir(exist_ok=True)
         scenes = [scene_status(path.parent) for path in JOBS.glob('*/status.json')]
         scenes.sort(key=lambda status: status['createdAt'], reverse=True)
-        if object_scene_available(DEMO_OBJECTS, DEMO_SCENE / OBJECT_BACKGROUND):
+        if object_scene_available(DEMO_SCENE):
             scenes.append({
                 'id': 'room1', 'title': 'Room 1 · Movable objects', 'state': 'ready',
                 'url': url_for('open_demo'), 'objects': True,
@@ -180,15 +179,9 @@ def create_app(steps: int) -> Flask:
             abort(404)
         return send_from_directory(JOBS / str(scene_id) / 'result', filename)
 
-    @app.get('/room/<uuid:scene_id>/objects/<filename>')
-    def room_object_files(scene_id, filename):
-        if filename != 'objects.json' and not filename.endswith('.ply'):
-            abort(404)
-        return send_from_directory(JOBS / str(scene_id) / 'result' / 'objects', filename)
-
     @app.get('/room/room1')
     def open_demo():
-        if not object_scene_available(DEMO_OBJECTS, DEMO_SCENE / OBJECT_BACKGROUND):
+        if not object_scene_available(DEMO_SCENE):
             abort(404, 'Download the Room 1 background with Git LFS first. See the README.')
         return home()
 
@@ -197,11 +190,12 @@ def create_app(steps: int) -> Flask:
         return send_from_directory(DEMO_SCENE, 'settings.json')
 
     @app.get('/room/room1/objects/<filename>')
-    def demo_object_files(filename):
-        folder = DEMO_SCENE if filename == OBJECT_BACKGROUND else DEMO_OBJECTS
+    @app.get('/room/<uuid:scene_id>/objects/<filename>')
+    def room_object_files(filename, scene_id=None):
         if filename != 'objects.json' and not filename.endswith('.ply'):
             abort(404)
-        return send_from_directory(folder, filename)
+        scene = DEMO_SCENE if scene_id is None else JOBS / str(scene_id) / 'result'
+        return send_from_directory(scene / 'objects', filename)
 
     @app.get('/splat-viewer/<path:filename>')
     def viewer_files(filename):
@@ -214,11 +208,11 @@ def create_app(steps: int) -> Flask:
                 except ValueError:
                     abort(404)
                 return redirect(url_for('open_scene', scene_id=scene_id))
-        return send_from_directory(VIEWER, filename)
+        return send_from_directory(SUPERSPLAT, filename)
 
     @app.get('/hand-tracker/<path:filename>')
     def hand_tracker_files(filename):
-        folder = HAND_MODEL if filename == 'hand_landmarker.task' else HAND_TRACKER
+        folder = MEDIAPIPE if filename == 'hand_landmarker.task' else MEDIAPIPE / 'package'
         return send_from_directory(folder, filename)
 
     return app
@@ -231,7 +225,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.steps < 1:
         parser.error('--steps must be positive')
-    if not (VIEWER / 'index.html').exists():
+    if not (SUPERSPLAT / 'index.js').is_file():
         parser.error('Run bash scripts/setup_walkthrough.sh to install the browser viewer.')
     try:
         brush_binary()

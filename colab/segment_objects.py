@@ -16,49 +16,18 @@ import re
 import sys
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).parent))
-from colab_room import load_dataset, log  # noqa: E402
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from colab.train_scene import load_dataset, log
+from pipeline.ply import read_ply, write_ply
 
 DEFAULT_PROMPTS = ('mug, cup, bottle, bowl, plate, book, laptop, keyboard, phone, remote control, lamp, '
                    'pillow, blanket, chair, stool, backpack, bag, box, basket, plant, vase, picture frame, '
                    'clock, speaker, shoe, toy')
-
-PLY_TYPES = {'float': 'f4', 'float32': 'f4', 'double': 'f8', 'uchar': 'u1', 'uint8': 'u1', 'char': 'i1',
-             'short': 'i2', 'ushort': 'u2', 'int': 'i4', 'int32': 'i4', 'uint': 'u4', 'uint32': 'u4'}
-
-
-# ---------------------------------------------------------------- PLY I/O (keeps every property)
-
-def read_ply(path: Path):
-    data = path.read_bytes()
-    end = data.index(b'end_header\n') + len(b'end_header\n')
-    lines = data[:end].decode('ascii').splitlines()
-    if 'format binary_little_endian 1.0' not in lines:
-        raise ValueError(f'{path.name}: only binary little-endian PLY is supported')
-    count, fields, in_vertex = 0, [], False
-    for line in lines:
-        parts = line.split()
-        if parts[:2] == ['element', 'vertex']:
-            count, in_vertex = int(parts[2]), True
-        elif parts[:1] == ['element']:
-            in_vertex = False
-        elif parts[:1] == ['property'] and in_vertex:
-            fields.append((parts[2], '<' + PLY_TYPES[parts[1]]))
-    rows = np.frombuffer(data, dtype=np.dtype(fields), count=count, offset=end)
-    return rows
-
-
-def write_ply(path: Path, rows: np.ndarray) -> None:
-    inverse = {v: k for k, v in PLY_TYPES.items() if k in ('float', 'double', 'uchar', 'char', 'short', 'ushort', 'int', 'uint')}
-    header = ['ply', 'format binary_little_endian 1.0', f'element vertex {len(rows)}']
-    header += [f'property {inverse[rows.dtype[name].str[1:]]} {name}' for name in rows.dtype.names]
-    with open(path, 'wb') as f:
-        f.write(('\n'.join(header) + '\nend_header\n').encode('ascii'))
-        f.write(np.ascontiguousarray(rows).tobytes())
-
 
 # ---------------------------------------------------------------- SAM 3
 
@@ -321,9 +290,6 @@ def main():
     args = p.parse_args()
 
     out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    for old in out.glob('*'):
-        old.unlink()
     training = Path(json.loads((Path(args.work) / 'camera.json').read_text())['training'])
     prompts = [t.strip() for t in args.prompts.split(',') if t.strip()]
     frames, viewmats, Ks, _, _ = load_dataset(training)
@@ -331,7 +297,8 @@ def main():
 
     t0 = time.time()
     cache = Path(args.work) / 'sam3_cache.pkl'
-    key = {'prompts': prompts, 'window': args.window, 'overlap': args.overlap, 'n': len(frames)}
+    key = {'prompts': prompts, 'precision': args.precision, 'window': args.window,
+           'overlap': args.overlap, 'n': len(frames)}
     loaded = None
     if cache.exists() and not args.no_cache:
         saved = pickle.loads(cache.read_bytes())
@@ -342,6 +309,8 @@ def main():
         try:
             loaded = run_sam3(frames, prompts, args.precision, args.window, args.overlap)
         except FloatingPointError:
+            if args.precision == 'float32':
+                raise
             log('float16 gave invalid scores; rerunning SAM 3 in float32')
             loaded = run_sam3(frames, prompts, 'float32', args.window, args.overlap)
         cache.write_bytes(pickle.dumps({'key': key, 'data': loaded}))
@@ -357,7 +326,7 @@ def main():
     uf = UnionFind()
     for t in keep:
         uf.find(t)
-    for (a, b), iou in pair_iou.items():
+    for a, b in pair_iou:
         if a in keep and b in keep:
             uf.union(a, b)
     groups: dict[int, list[int]] = {}
@@ -386,43 +355,64 @@ def main():
             iou3, inside = box_overlap(boxes[a], boxes[b])
             if names[a] & names[b] and (iou3 > 0.5 or inside > args.contain):
                 uf3.union(a, b)
-    final = sorted({uf3.find(g) for g in gids})
+    merged_tracks = {}
+    for group in gids:
+        merged_tracks.setdefault(uf3.find(group), []).extend(group_list[group])
+    roots = sorted(merged_tracks)
+    object_ids = {root: index for index, root in enumerate(roots)}
     remap = np.full(len(group_list) + 1, -1, np.int32)
-    for new, root in enumerate(final):
-        for g in gids:
-            if uf3.find(g) == root:
-                remap[g] = new
+    for group in gids:
+        remap[group] = object_ids[uf3.find(group)]
     labels = np.where(labels >= 0, remap[labels], -1).astype(np.int32)
 
-    objects, track_lists = [], {}
-    for new, root in enumerate(final):
-        members = [t for g in gids if uf3.find(g) == root for t in group_list[g]]
-        pts = means[labels == new]
-        lo, hi = robust_box(pts)
-        best = max(members, key=lambda t: tracks[t]['best_area'])
-        prompt_scores = {}
-        for t in members:
-            prompt_scores[tracks[t]['prompt']] = max(prompt_scores.get(tracks[t]['prompt'], 0), tracks[t]['score'])
-        label = max(prompt_scores, key=prompt_scores.get)
-        slug = re.sub(r'[^a-z0-9]+', '_', label.lower()).strip('_')
-        ply_name = f'object_{new:02d}_{slug}.ply'
-        write_ply(out / ply_name, rows[labels == new])
-        track_lists[new] = members
-        objects.append({
-            'id': new, 'label': label, 'prompts': sorted(prompt_scores), 'score': round(max(prompt_scores.values()), 3),
-            'splats': int(len(pts)), 'center': [round(float(x), 4) for x in pts.mean(0)],
-            'box_min': [round(float(x), 4) for x in lo], 'box_max': [round(float(x), 4) for x in hi],
-            'frames_seen': int(sum(tracks[t]['frames'] for t in members)),
-            'best_frame_index': int(tracks[best]['best_frame']), 'ply': ply_name, 'sam3_track_ids': members,
-        })
+    out.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out) as temporary:
+        export = Path(temporary)
+        objects, track_lists = [], {}
+        for index, root in enumerate(roots):
+            members = merged_tracks[root]
+            mask = labels == index
+            points = means[mask]
+            lo, hi = robust_box(points)
+            best = max(members, key=lambda track: tracks[track]['best_area'])
+            prompt_scores = {}
+            for track in members:
+                prompt = tracks[track]['prompt']
+                prompt_scores[prompt] = max(prompt_scores.get(prompt, 0), tracks[track]['score'])
+            label = max(prompt_scores, key=prompt_scores.get)
+            slug = re.sub(r'[^a-z0-9]+', '_', label.lower()).strip('_')
+            filename = f'object_{index:02d}_{slug}.ply'
+            write_ply(export / filename, rows[mask])
+            track_lists[index] = members
+            objects.append({
+                'id': index, 'label': label, 'prompts': sorted(prompt_scores), 'score': round(prompt_scores[label], 3),
+                'splats': len(points), 'center': [round(float(x), 4) for x in points.mean(0)],
+                'box_min': [round(float(x), 4) for x in lo], 'box_max': [round(float(x), 4) for x in hi],
+                'frames_seen': int(sum(tracks[t]['frames'] for t in members)),
+                'best_frame_index': int(tracks[best]['best_frame']), 'ply': filename, 'sam3_track_ids': members,
+            })
 
-    np.save(out / 'labels.npy', labels)
-    write_ply(out / 'scene_without_objects.ply', rows[labels < 0])
-    (out / 'objects.json').write_text(json.dumps({
-        'scene': str(args.scene), 'units': 'scene units (camera path ~3 units; not meters)',
-        'prompts': prompts, 'settings': {k: v for k, v in vars(args).items() if k not in ('prompts',)},
-        'objects': objects}, indent=1))
-    contact_sheet(out / 'preview.jpg', objects, frames, label_maps, track_lists)
+        np.save(export / 'labels.npy', labels)
+        write_ply(export / 'scene_without_objects.ply', rows[labels < 0])
+        manifest = export / 'objects.json'
+        manifest.write_text(json.dumps({
+            'scene': str(args.scene), 'units': 'scene units (camera path ~3 units; not meters)',
+            'prompts': prompts, 'settings': {k: v for k, v in vars(args).items() if k != 'prompts'},
+            'objects': objects,
+        }, indent=1), encoding='utf-8')
+        contact_sheet(export / 'preview.jpg', objects, frames, label_maps, track_lists)
+
+        # Publish the manifest after its new assets. Keep unrelated files in the output folder.
+        for path in export.iterdir():
+            if path != manifest:
+                path.replace(out / path.name)
+        manifest.replace(out / manifest.name)
+        if not objects:
+            (out / 'preview.jpg').unlink(missing_ok=True)
+        filenames = {obj['ply'] for obj in objects}
+        for path in out.glob('object_*.ply'):
+            if path.is_file() and re.fullmatch(r'object_\d+_[a-z0-9_]*\.ply', path.name) and path.name not in filenames:
+                path.unlink()
     labeled = int((labels >= 0).sum())
     log(f'DONE {len(objects)} objects, {labeled:,} of {len(rows):,} splats labeled '
         f'({(time.time() - t0) / 60:.1f} min total)')

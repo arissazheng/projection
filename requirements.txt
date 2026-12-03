@@ -1,11 +1,6 @@
-# Single-photo scene preparation
-numpy>=1.26
-opencv-python>=4.9
-scipy>=1.11
-Pillow>=10.0
-torch>=2.2
-transformers>=4.45
-
-# Hand tracking and gesture streaming
-mediapipe>=0.10.14
-websockets>=13
+Flask>=3.1,<4
+imageio-ffmpeg==0.8.1
+numpy>=1.26,<3
+Pillow>=11,<13
+pillow-heif>=1,<2
+pycolmap==4.2.1

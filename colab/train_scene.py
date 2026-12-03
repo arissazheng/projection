@@ -2,7 +2,7 @@
 with Brush's training step replaced by gsplat (CUDA). Produces the same scene folder
 (scene.ply + settings.json) the repo's walkthrough server serves.
 
-Usage: python colab_room.py VIDEO --repo /content/projection --out /content/scene [--steps 7000]
+Usage: python colab/train_scene.py VIDEO [--steps 7000]
 """
 
 from __future__ import annotations
@@ -14,17 +14,13 @@ import shutil
 import sys
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 
-LOG_FILE = Path('/content/progress.log') if Path('/content').exists() else Path('progress.log')
-
 
 def log(msg: str) -> None:
-    line = f'[{time.strftime("%H:%M:%S")}] {msg}'
-    print(line, flush=True)
-    with LOG_FILE.open('a') as f:
-        f.write(line + '\n')
+    print(f'[{time.strftime("%H:%M:%S")}] {msg}', flush=True)
 
 
 # ---------------------------------------------------------------- data loading
@@ -75,8 +71,10 @@ def knn_scale(points: np.ndarray, k: int = 3) -> np.ndarray:
 SH_C0 = 0.28209479177387814
 
 
-def write_ply(path: Path, means, scales, quats, opacities, sh0, shN) -> None:
+def write_training_ply(path: Path, means, scales, quats, opacities, sh0, shN) -> None:
     """Standard 3DGS PLY (what Brush/INRIA/SuperSplat use)."""
+    from pipeline.ply import write_ply
+
     n = means.shape[0]
     f_dc = sh0.reshape(n, 3)
     f_rest = shN.transpose(0, 2, 1).reshape(n, -1)  # channel-major, like INRIA
@@ -86,11 +84,8 @@ def write_ply(path: Path, means, scales, quats, opacities, sh0, shN) -> None:
     fields += ['opacity'] + [f'scale_{i}' for i in range(3)] + [f'rot_{i}' for i in range(4)]
     data = np.concatenate([means, np.zeros_like(means), f_dc, f_rest, opacities.reshape(n, 1), scales, quats],
                           axis=1).astype('<f4')
-    header = 'ply\nformat binary_little_endian 1.0\n' + f'element vertex {n}\n'
-    header += ''.join(f'property float {name}\n' for name in fields) + 'end_header\n'
-    with open(path, 'wb') as f:
-        f.write(header.encode('ascii'))
-        f.write(np.ascontiguousarray(data).tobytes())
+    rows = data.view(np.dtype([(name, '<f4') for name in fields])).reshape(n)
+    write_ply(path, rows)
 
 
 # ---------------------------------------------------------------- training
@@ -104,7 +99,9 @@ def ssim(a, b):
     g = torch.exp(-coords ** 2 / (2 * 1.5 ** 2))
     g = (g / g.sum())
     kernel = (g[:, None] @ g[None, :]).expand(a.shape[1], 1, window, window).contiguous()
-    conv = lambda x: F.conv2d(x, kernel, padding=window // 2, groups=a.shape[1])
+    def conv(x):
+        return F.conv2d(x, kernel, padding=window // 2, groups=a.shape[1])
+
     mu_a, mu_b = conv(a), conv(b)
     s_a = conv(a * a) - mu_a ** 2
     s_b = conv(b * b) - mu_b ** 2
@@ -195,17 +192,32 @@ def train(training: Path, output: Path, steps: int, sh_degree: int = 3, max_spla
 
     output.mkdir(parents=True, exist_ok=True)
     with torch.no_grad():
-        write_ply(output / 'scene.ply', *(splats[k].detach().cpu().numpy() for k in
-                                         ('means', 'scales', 'quats', 'opacities', 'sh0', 'shN')))
+        write_training_ply(output / 'scene.ply', *(splats[k].detach().cpu().numpy() for k in
+                                                  ('means', 'scales', 'quats', 'opacities', 'sh0', 'shN')))
     return len(splats['means'])
 
 
 # ---------------------------------------------------------------- full pipeline
 
+def publish_export(output: Path, metadata: dict) -> str:
+    """Register a trained or restored scene with the walkthrough server."""
+    from pipeline import walkthrough
+
+    scene, base = walkthrough.create_scene(metadata.get('title', 'Room capture'))
+    with TemporaryDirectory(dir=scene) as temporary:
+        result = Path(temporary) / 'result'
+        result.mkdir()
+        shutil.copy2(output / 'scene.ply', result)
+        walkthrough.publish_scene(scene, base, result, metadata['camera'], metadata['registered'], metadata['count'])
+    shutil.copy2(scene / 'result' / 'settings.json', output)
+    (output / 'scene_id.txt').write_text(scene.name, encoding='utf-8')
+    return scene.name
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument('inputs', nargs='+', help='One video, or 12-500 photos')
-    parser.add_argument('--repo', default='/content/projection')
+    parser.add_argument('--repo', default=str(Path(__file__).resolve().parents[1]))
     parser.add_argument('--out', default='/content/scene')
     parser.add_argument('--work', default='/content/work')
     parser.add_argument('--steps', type=int, default=7000)
@@ -225,7 +237,9 @@ def main() -> None:
 
     t0 = time.time()
     kind = rr.input_kind(paths)
-    report = lambda state, message: log(f'{state}: {message}')
+    def report(state, message):
+        log(f'{state}: {message}')
+
     report('preparing', 'Extracting video frames…' if kind == 'video' else 'Preparing photos…')
     count = rr.prepare_images(paths, kind, dataset / 'images')
     log(f'{count} frames ready')
@@ -237,7 +251,11 @@ def main() -> None:
     camera = rr.orient_model(model)
     model.write(training / 'sparse')
     log(f'Alignment finished in {(time.time() - t0) / 60:.1f} min')
-    (work / 'camera.json').write_text(json.dumps({'camera': camera, 'registered': registered, 'count': count, 'training': str(training)}))
+    metadata = {
+        'camera': camera, 'registered': registered, 'count': count, 'training': str(training),
+        'title': paths[0].stem if kind == 'video' else 'Room photos',
+    }
+    (work / 'camera.json').write_text(json.dumps(metadata), encoding='utf-8')
     if args.align_only:
         return
 
@@ -245,14 +263,7 @@ def main() -> None:
     n = train(training, out, args.steps)
     log(f'Training finished in {(time.time() - t1) / 60:.1f} min, {n:,} splats')
 
-    # Same settings.json the repo's walkthrough server writes for SuperSplat.
-    from pipeline import walkthrough as wt
-    scene, base = wt.create_scene(paths[0].stem if kind == 'video' else 'Room photos')
-    shutil.copytree(out, scene / 'result_tmp')
-    wt.publish_scene(scene, base, scene / 'result_tmp', camera, registered, count)
-    (out / 'settings.json').write_text((scene / 'result' / 'settings.json').read_text())
-    (out / 'scene_id.txt').write_text(scene.name)
-    log(f'DONE scene_id={scene.name}')
+    log(f'DONE scene_id={publish_export(out, metadata)}')
 
 
 if __name__ == '__main__':

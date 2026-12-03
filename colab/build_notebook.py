@@ -1,10 +1,8 @@
-"""Assemble Room_Window_Colab.ipynb with colab_room.py embedded."""
+"""Generate room_window.ipynb from the cells below."""
 import json
 from pathlib import Path
 
 here = Path(__file__).parent
-script = (here / 'colab_room.py').read_text()
-
 cells = []
 
 
@@ -12,7 +10,7 @@ def md(text):
     cells.append({'cell_type': 'markdown', 'metadata': {}, 'source': text.strip('\n')})
 
 
-def code(text, title=None):
+def code(text, title=False):
     meta = {'cellView': 'form'} if title else {}
     cells.append({'cell_type': 'code', 'metadata': meta, 'execution_count': None, 'outputs': [],
                   'source': text.strip('\n')})
@@ -52,37 +50,27 @@ else:
 
 code('''
 #@title 2 · Install the repo and dependencies (~2 min)
-#@markdown Rerun this cell to pull the newest code. Set BRANCH if the faster version lives on another branch.
+#@markdown Rerun this cell to get the latest code from the selected branch.
 REPO_URL = "https://github.com/arissazheng/projection" #@param {type:"string"}
 BRANCH = "main" #@param {type:"string"}
-%cd /content
-!rm -rf /content/projection && git clone -q --depth 1 -b "$BRANCH" "$REPO_URL" /content/projection && git -C /content/projection log -1 --format='Repo commit: %h %s (%cr)'
-!pip install -q "pycolmap==4.2.1" "imageio-ffmpeg==0.8.1" "pillow-heif>=1,<2" "Flask>=3.1,<4" ninja gsplat==1.5.3 "transformers>=5.24,<6" accelerate 2>&1 | grep -v "already satisfied" | tail -3
-# The repo's walkthrough viewer (same pinned SuperSplat viewer as scripts/setup_walkthrough.sh)
-!mkdir -p /content/projection/.walkthrough-tools/supersplat && cd /content/projection/.walkthrough-tools/supersplat && curl -fsSL https://registry.npmjs.org/@playcanvas/supersplat-viewer/-/supersplat-viewer-1.43.3.tgz | tar -xz
-import os, importlib
-ok = os.path.isfile('/content/projection/pipeline/reconstruct_room.py') and os.path.isfile('/content/projection/.walkthrough-tools/supersplat/package/public/index.html')
-# Extra requirements the updated repo may add (Brush-specific setup is skipped on Colab).
-!pip install -q -r /content/projection/requirements-walkthrough.txt 2>&1 | grep -v "already satisfied" | tail -3
-# The runner below calls these repo functions; warn clearly if an update renamed any of them.
-import sys, inspect
-sys.path.insert(0, '/content/projection')
-for mod in [m for m in list(sys.modules) if m == 'pipeline' or m.startswith('pipeline.')]:
-    del sys.modules[mod]
-try:
-    import pycolmap, gsplat
-    from pipeline import reconstruct_room as rr, walkthrough as wt
-    needed = {rr: ['input_kind', 'prepare_images', 'align_images', 'prepare_training_data', 'orient_model'],
-              wt: ['create_scene', 'publish_scene', 'create_app']}
-    missing = [f'{m.__name__}.{f}' for m, fs in needed.items() for f in fs if not hasattr(m, f)]
-    if not ok:
-        print('❌ STEP 2 FAILED: repo or viewer files missing')
-    elif missing:
-        print(f'❌ STEP 2 FAILED: the repo update changed functions this notebook uses: {missing}. The runner needs updating.')
-    else:
-        print(f'✅ STEP 2 DONE: pycolmap {pycolmap.__version__}, gsplat {gsplat.__version__}, repo API compatible')
-except Exception as e:
-    print(f'❌ STEP 2 FAILED: {e!r}')
+import os, subprocess, sys
+from pathlib import Path
+
+REPO_DIR = Path('/content/projection')
+git_env = {**os.environ, 'GIT_LFS_SKIP_SMUDGE': '1'}
+if (REPO_DIR / '.git').is_dir():
+    subprocess.run(['git', 'fetch', '--depth=1', REPO_URL, BRANCH], cwd=REPO_DIR, env=git_env, check=True)
+    subprocess.run(['git', 'checkout', '--detach', 'FETCH_HEAD'], cwd=REPO_DIR, env=git_env, check=True)
+else:
+    subprocess.run(['git', 'clone', '--depth=1', '-b', BRANCH, REPO_URL, REPO_DIR], env=git_env, check=True)
+subprocess.run(['git', 'log', '-1', '--format=Repo commit: %h %s'], cwd=REPO_DIR, check=True)
+subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', '-r', 'requirements.txt',
+                'ninja', 'gsplat==1.5.3', 'scipy', 'transformers>=5.24,<6', 'accelerate'],
+               cwd=REPO_DIR, check=True)
+subprocess.run(['bash', 'scripts/setup_browser.sh'], cwd=REPO_DIR, check=True)
+if str(REPO_DIR) not in sys.path:
+    sys.path.insert(0, str(REPO_DIR))
+print('✅ STEP 2 DONE: repo dependencies and browser assets installed')
 ''', title=True)
 
 code('''
@@ -101,8 +89,21 @@ else:
     print('❌ STEP 3 FAILED: gsplat did not compile (full log: /content/gsplat_build.log)')
 ''', title=True)
 
-code('%%writefile /content/colab_room.py\n' + script)
-code('%%writefile /content/segment_objects.py\n' + (here / 'segment_objects.py').read_text())
+code('''
+import re
+import subprocess
+
+def run_with_progress(command, log_path, env):
+    """Show progress messages and keep the complete subprocess log."""
+    with open(log_path, 'w', encoding='utf-8') as log:
+        with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, errors='replace') as process:
+            for line in process.stdout:
+                log.write(line)
+                if re.match(r'^\\[\\d{2}:\\d{2}:\\d{2}\\] ', line):
+                    print(line, end='', flush=True)
+            return process.wait()
+''')
 
 code('''
 #@title 4 · Add your room video
@@ -151,32 +152,21 @@ print(f'✅ STEP 4 DONE: {len(inputs)} file(s), {size:.0f} MB: {[os.path.basenam
 code('''
 #@title 5 · Align the views and train the 3D scene (~20–30 min)
 STEPS = 7000 #@param {type:"integer"}
-import subprocess, time, os, glob, torch
+import glob, os, sys, torch
 major, minor = torch.cuda.get_device_capability(0)
 env = {**os.environ, 'TORCH_CUDA_ARCH_LIST': f'{major}.{minor}', 'PYTHONUNBUFFERED': '1'}
-open('/content/progress.log', 'w').close()
 inputs = sorted(glob.glob('/content/input/*'))
-with open('/content/run.log', 'w') as full_log:
-    proc = subprocess.Popen(['python', '/content/colab_room.py', *inputs, '--repo', '/content/projection',
-                             '--out', '/content/scene', '--steps', str(STEPS)],
-                            stdout=full_log, stderr=subprocess.STDOUT, env=env)
-    shown = 0
-    while True:
-        done = proc.poll() is not None
-        lines = open('/content/progress.log').read().splitlines()
-        for line in lines[shown:]:
-            print(line, flush=True)
-        shown = len(lines)
-        if done:
-            break
-        time.sleep(10)
-if proc.returncode == 0 and os.path.isfile('/content/scene/scene.ply'):
+result = run_with_progress(
+    [sys.executable, REPO_DIR / 'colab/train_scene.py', *inputs, '--steps', str(STEPS)],
+    '/content/run.log', env,
+)
+if result == 0 and os.path.isfile('/content/scene/scene.ply'):
     mb = os.path.getsize('/content/scene/scene.ply') / 2**20
     print(f'✅ STEP 5 DONE: scene.ply {mb:.0f} MB')
 else:
     tail = open('/content/run.log').read().splitlines()
     print('\\n'.join(l for l in tail if not l.startswith(('I20', 'W20')))[-3000:])
-    print(f'❌ STEP 5 FAILED (exit {proc.returncode}). Full log: /content/run.log')
+    print(f'❌ STEP 5 FAILED (exit {result}). Full log: /content/run.log')
 ''', title=True)
 
 code('''
@@ -208,10 +198,10 @@ print(f'✅ STEP 6 DONE: {msg}' if ok else f'❌ STEP 6 FAILED: {msg}')
 code('''
 #@title 7 · Find interactable objects with SAM 3 (~5–15 min)
 #@markdown Needs a Colab secret named `HF_TOKEN` (key icon, left sidebar) from a Hugging Face account with SAM 3 access.<br>
-#@markdown Edit the list to change what counts as interactable (comma-separated).
-PROMPTS = "mug, cup, bottle, bowl, plate, book, laptop, keyboard, phone, remote control, lamp, pillow, blanket, chair, stool, backpack, bag, box, basket, plant, vase, picture frame, clock, speaker, shoe, toy" #@param {type:"string"}
+#@markdown Enter comma-separated object names, or leave blank to use the default list.
+PROMPTS = "" #@param {type:"string"}
 MIN_SCORE = 0.5 #@param {type:"number"}
-import os, subprocess, time
+import os, sys
 from google.colab import userdata
 try:
     token = userdata.get('HF_TOKEN')
@@ -220,23 +210,11 @@ except Exception as e:
     print(f'Could not read HF_TOKEN secret: {e!r}')
 if token:
     env = {**os.environ, 'HF_TOKEN': token, 'PYTHONUNBUFFERED': '1'}
-    open('/content/progress.log', 'w').close()
-    with open('/content/segment.log', 'w') as full_log:
-        proc = subprocess.Popen(['python', '/content/segment_objects.py', '--work', '/content/work',
-                                 '--scene', '/content/scene/scene.ply', '--out', '/content/objects',
-                                 '--prompts', PROMPTS, '--min-score', str(MIN_SCORE)],
-                                stdout=full_log, stderr=subprocess.STDOUT, env=env)
-        shown = 0
-        while True:
-            done = proc.poll() is not None
-            lines = open('/content/progress.log').read().splitlines()
-            for line in lines[shown:]:
-                print(line, flush=True)
-            shown = len(lines)
-            if done:
-                break
-            time.sleep(10)
-    if proc.returncode == 0 and os.path.isfile('/content/objects/objects.json'):
+    command = [sys.executable, REPO_DIR / 'colab/segment_objects.py', '--min-score', str(MIN_SCORE)]
+    if PROMPTS.strip():
+        command.extend(['--prompts', PROMPTS])
+    result = run_with_progress(command, '/content/segment.log', env)
+    if result == 0 and os.path.isfile('/content/objects/objects.json'):
         import json
         from IPython.display import Image, display
         objs = json.load(open('/content/objects/objects.json'))['objects']
@@ -249,18 +227,23 @@ if token:
         tail = open('/content/segment.log').read()
         print(tail[-3000:])
         hint = ' (403/gated: accept SAM 3 terms on huggingface.co/facebook/sam3 with the same account as the token)' if ('403' in tail or 'gated' in tail.lower()) else ''
-        print(f'❌ STEP 7 FAILED (exit {proc.returncode}){hint}. Full log: /content/segment.log')
+        print(f'❌ STEP 7 FAILED (exit {result}){hint}. Full log: /content/segment.log')
 else:
     print('❌ STEP 7 FAILED: add a Colab secret named HF_TOKEN and allow this notebook to access it')
 ''', title=True)
 
 code('''
 #@title 8 · Open the walkthrough viewer
-import sys, threading, socket, logging
+import json, logging, socket, threading
 from pathlib import Path
-sys.path.insert(0, '/content/projection')
+from colab.train_scene import publish_export
 from pipeline import walkthrough as wt
-scene_id = open('/content/scene/scene_id.txt').read().strip()
+output = Path('/content/scene')
+id_file = output / 'scene_id.txt'
+scene_id = id_file.read_text().strip() if id_file.is_file() else ''
+if not scene_id or not (wt.JOBS / scene_id / 'result' / 'scene.ply').is_file():
+    metadata = json.loads(Path('/content/work/camera.json').read_text())
+    scene_id = publish_export(output, metadata)
 objects = Path('/content/objects')
 published_objects = wt.JOBS / scene_id / 'result' / 'objects'
 if (objects / 'objects.json').is_file() and not published_objects.exists():
@@ -307,6 +290,6 @@ nb = {
                  'language_info': {'name': 'python'}},
     'cells': cells,
 }
-out = here / 'Room_Window_Colab.ipynb'
+out = here / 'room_window.ipynb'
 out.write_text(json.dumps(nb, indent=1))
 print('wrote', out)

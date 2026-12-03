@@ -1,5 +1,5 @@
-import { startGestures } from './gestures.js';
-import { attachObjects } from './objects.js';
+import { startGestures } from './gesture-controls.js';
+import { attachObjects } from './movable-objects.js';
 
 const sceneSelect = document.querySelector('#scene-select');
 const buildList = document.querySelector('#builds');
@@ -17,6 +17,7 @@ const gestureStatus = document.querySelector('#gesture-status');
 const importDialog = document.querySelector('#import-dialog');
 const importForm = document.querySelector('#import-form');
 const buildButton = document.querySelector('#build-button');
+const cancelImport = document.querySelector('#close-import');
 const importStatus = document.querySelector('#import-status');
 
 let readyScenes = [];
@@ -24,12 +25,11 @@ let readySnapshot = '';
 let buildSnapshot = '';
 let refreshTimer;
 let refreshVersion = 0;
-let sceneVersion = 0;
 let pendingViewer = Promise.resolve();
 let currentScene = null;
 let viewer;
 let gestureSession;
-let objectSession;
+let sceneSession;
 
 function stopGestures(notice = '') {
   gestureSession?.abort();
@@ -41,12 +41,9 @@ function stopGestures(notice = '') {
 }
 
 function showScene(scene) {
-  if (scene === currentScene) return;
   currentScene = scene;
-  const version = ++sceneVersion;
   stopGestures();
-  objectSession?.abort();
-  objectSession = undefined;
+  sceneSession?.abort();
   viewer?.destroy();
   viewer = undefined;
   viewerActions.hidden = true;
@@ -55,75 +52,78 @@ function showScene(scene) {
   if (!scene) return;
 
   viewStatus.textContent = `Opening ${scene.title}…`;
-  pendingViewer = pendingViewer.then(async () => {
-    if (version !== sceneVersion) return;
+  const session = new AbortController();
+  sceneSession = session;
+  pendingViewer = pendingViewer.then(() => mountScene(scene, session.signal));
+}
 
-    function showError(error) {
-      if (version !== sceneVersion) return;
-      viewer?.destroy();
-      viewer = undefined;
-      surface.replaceChildren();
-      viewStatus.hidden = false;
-      viewStatus.textContent = `${scene.title} could not be opened.`;
-      console.error(error);
+async function mountScene(scene, signal) {
+  if (signal.aborted) return;
+
+  function showError(error) {
+    if (signal.aborted) return;
+    viewer?.destroy();
+    viewer = undefined;
+    surface.replaceChildren();
+    viewStatus.hidden = false;
+    viewStatus.textContent = `${scene.title} could not be opened.`;
+    console.error(error);
+  }
+
+  try {
+    const { createViewer } = await import('/splat-viewer/index.js');
+    if (signal.aborted) return;
+    const model = scene.objects ? 'objects/scene_without_objects.ply' : 'scene.ply';
+    const handle = await createViewer({
+      container: surface,
+      contentUrl: `${scene.url}/${model}`,
+      settings: `${scene.url}/settings.json`,
+      ui: false,
+      noanim: true,
+      exposeGlobals: true,
+    });
+    if (signal.aborted) {
+      handle.destroy();
+      return;
     }
 
-    try {
-      const { createViewer } = await import('/splat-viewer/index.js');
-      if (version !== sceneVersion) return;
-      const model = scene.objects ? 'objects/scene_without_objects.ply' : 'scene.ply';
-      const handle = await createViewer({
-        container: surface,
-        contentUrl: `${scene.url}/${model}`,
-        settings: `${scene.url}/settings.json`,
-        ui: false,
-        noanim: true,
-        exposeGlobals: true,
-      });
-      if (version !== sceneVersion) {
-        handle.destroy();
-        return;
-      }
-
-      viewer = handle;
-      handle.state.inputEnabled = !importDialog.open;
-      const onReady = () => {
-        if (version !== sceneVersion) return;
-        // Walk mode keeps movement level at the starting camera height.
-        handle.state.cameraMode = 'walk';
-        handle.state.gamingControls = false;
-        viewStatus.hidden = true;
-        viewerActions.hidden = false;
-        mouseHelp.hidden = false;
-        if (scene.objects) {
-          const session = new AbortController();
-          objectSession = session;
-          const loadingMessage = 'Loading movable objects…';
-          viewerNotice.textContent = loadingMessage;
-          attachObjects(handle, scene.url, session.signal, (selected) => {
-            if (selected) stopGestures();
-            gestureButton.disabled = selected;
-          }).then(() => {
-            if (!session.signal.aborted && viewerNotice.textContent === loadingMessage) {
-              viewerNotice.textContent = '';
-            }
-          }).catch((error) => {
-            if (session.signal.aborted) return;
-            console.error(error);
-            viewerNotice.textContent = 'Could not load movable objects.';
-          });
-        }
-      };
-      if (handle.state.loaded) {
-        onReady();
-      } else {
-        handle.events.once('loaded:changed', onReady);
-        handle.app.assets.find(model.split('/').pop(), 'gsplat')?.once('error', showError);
-      }
-    } catch (error) {
-      showError(error);
+    viewer = handle;
+    handle.state.inputEnabled = !importDialog.open;
+    const onReady = () => {
+      if (signal.aborted) return;
+      // Walk mode keeps movement level at the starting camera height.
+      handle.state.cameraMode = 'walk';
+      handle.state.gamingControls = false;
+      viewStatus.hidden = true;
+      viewerActions.hidden = false;
+      mouseHelp.hidden = false;
+      if (scene.objects) showObjects(handle, scene.url, signal);
+    };
+    if (handle.state.loaded) {
+      onReady();
+    } else {
+      handle.events.once('loaded:changed', onReady);
+      handle.app.assets.find(model.split('/').pop(), 'gsplat')?.once('error', showError);
     }
-  });
+  } catch (error) {
+    showError(error);
+  }
+}
+
+async function showObjects(handle, url, signal) {
+  const loadingMessage = 'Loading movable objects…';
+  viewerNotice.textContent = loadingMessage;
+  try {
+    await attachObjects(handle, url, signal, (selected) => {
+      if (selected) stopGestures();
+      gestureButton.disabled = selected;
+    });
+    if (!signal.aborted && viewerNotice.textContent === loadingMessage) viewerNotice.textContent = '';
+  } catch (error) {
+    if (signal.aborted) return;
+    console.error(error);
+    viewerNotice.textContent = 'Could not load movable objects.';
+  }
 }
 
 function selectScene() {
@@ -199,7 +199,7 @@ document.querySelector('#import-button').addEventListener('click', () => {
   importDialog.showModal();
   if (viewer) viewer.state.inputEnabled = false;
 });
-document.querySelector('#close-import').addEventListener('click', () => importDialog.close());
+cancelImport.addEventListener('click', () => importDialog.close());
 importDialog.addEventListener('cancel', (event) => {
   if (buildButton.disabled) event.preventDefault();
 });
@@ -211,8 +211,7 @@ importDialog.addEventListener('close', () => {
 importForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   buildButton.disabled = true;
-  const cancel = document.querySelector('#close-import');
-  cancel.disabled = true;
+  cancelImport.disabled = true;
   importStatus.className = 'hint';
   importStatus.textContent = 'Uploading capture…';
   try {
@@ -228,7 +227,7 @@ importForm.addEventListener('submit', async (event) => {
     importStatus.className = 'error';
     importStatus.textContent = error.message;
   } finally {
-    cancel.disabled = false;
+    cancelImport.disabled = false;
     buildButton.disabled = false;
   }
 });

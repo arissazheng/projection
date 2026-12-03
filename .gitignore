@@ -1,8 +1,6 @@
 # Environments and downloaded tools
-/.venv/
 /.walkthrough-venv/
 /.walkthrough-tools/
-/gestures/models/
 __pycache__/
 *.pyc
 .DS_Store
@@ -12,4 +10,3 @@ __pycache__/
 /*.mp4
 /photos/
 /.walkthrough-data/
-/viewer/scenes/

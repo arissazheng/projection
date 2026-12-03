@@ -7,7 +7,7 @@ scene_without_objects.ply from colab/segment_objects.py), OBJECT.ply the object'
 OUT.ply is the background with the hole patched. It contains every splat property, so
 any viewer that reads the original scene reads it too.
 
-Approach ("patch fill", the 3D counterpart of the single-photo background extension):
+Approach:
 
 1. Footprint: project the object's splats onto the horizontal plane and grow the outline
    a little. That is the area that may never have been seen.
@@ -21,7 +21,7 @@ Approach ("patch fill", the 3D counterpart of the single-photo background extens
    surface (pieces of the object the segmentation missed) are removed.
 
 Works for objects that rest on a flat surface. Holes in walls or complex backgrounds
-need inpainting (see the object-editing notes in the README).
+need inpainting.
 """
 from __future__ import annotations
 
@@ -29,6 +29,8 @@ import argparse
 from pathlib import Path
 
 import numpy as np
+
+from .ply import read_ply, write_ply
 
 UP = np.array([0.0, -1.0, 0.0])  # the pipeline's PLY files store +y pointing down
 CELL = 0.12  # patch grid spacing, scene units
@@ -43,23 +45,6 @@ VIEW_BAND = (0.5, 1.0)  # look this far below / above the fitted layer for the v
 FLAT_ALIGN = 0.8  # a splat lies on the surface if its thin axis is this close to the normal
 HOLE_COVERAGE = 0.35  # a cell is a hole below this share of the ring's typical coverage
 FEATHER = 2  # patch cells this close to real surface fade in (opacity ramp)
-
-
-def read_ply(path: Path) -> np.ndarray:
-    data = path.read_bytes()
-    end = data.index(b'end_header\n') + len(b'end_header\n')
-    lines = data[:end].decode('ascii').splitlines()
-    if 'format binary_little_endian 1.0' not in lines:
-        raise ValueError(f'{path.name}: only binary little-endian PLY is supported')
-    names = [l.split()[2] for l in lines if l.startswith('property float')]
-    count = int(next(l for l in lines if l.startswith('element vertex')).split()[2])
-    return np.frombuffer(data, dtype=np.dtype([(n, '<f4') for n in names]), count=count, offset=end).copy()
-
-
-def write_ply(path: Path, rows: np.ndarray, comment: str = 'Patched by pipeline/hole_fill.py') -> None:
-    header = ['ply', 'format binary_little_endian 1.0', f'comment {comment}', f'element vertex {len(rows)}']
-    header += [f'property float {n}' for n in rows.dtype.names] + ['end_header']
-    path.write_bytes(('\n'.join(header) + '\n').encode('ascii') + np.ascontiguousarray(rows).tobytes())
 
 
 def positions(rows: np.ndarray) -> np.ndarray:
@@ -285,7 +270,7 @@ def main() -> None:
     args = ap.parse_args()
     background, obj = read_ply(args.background), read_ply(args.object)
     keep, patch, info = fill_hole(background, obj)
-    write_ply(args.out, np.concatenate([background[keep], patch]))
+    write_ply(args.out, np.concatenate([background[keep], patch]), comment='Patched by pipeline/hole_fill.py')
     print(f'{info["hole_cells"]} patch splats over {info["footprint_cells"]} footprint cells, '
           f'{info["ghosts_removed"]} ghost splats removed, surface normal {info["plane_normal"]}, '
           f'visible surface {info["surface_shift"]:+.2f} from the fitted layer, patch colour {info["patch_rgb"]}')
