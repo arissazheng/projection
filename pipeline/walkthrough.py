@@ -20,8 +20,21 @@ JOBS = REPO / '.walkthrough-data'
 VIEWER = TOOLS / 'supersplat' / 'package' / 'public'
 HAND_TRACKER = TOOLS / 'mediapipe' / 'package'
 HAND_MODEL = REPO / 'gestures' / 'models'
+DEMO_SCENE = REPO / 'data' / 'room1_scene'
+DEMO_OBJECTS = REPO / 'data' / 'room1_objects'
+OBJECT_BACKGROUND = 'scene_without_objects.ply'
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
+
+
+def object_scene_available(objects: Path, background: Path) -> bool:
+    if not (objects / 'objects.json').is_file():
+        return False
+    try:
+        with background.open('rb') as model:
+            return model.readline(5).strip() == b'ply'
+    except FileNotFoundError:
+        return False
 
 
 def create_scene(title: str) -> tuple[Path, dict]:
@@ -90,6 +103,9 @@ def create_app(steps: int) -> Flask:
             status.update(state='failed', message='Processing was interrupted. Import the capture again.')
         if status['state'] == 'ready':
             status['url'] = url_for('open_scene', scene_id=scene.name)
+            objects = scene / 'result' / 'objects'
+            if object_scene_available(objects, objects / OBJECT_BACKGROUND):
+                status['objects'] = True
         return status
 
     @app.get('/')
@@ -100,7 +116,13 @@ def create_app(steps: int) -> Flask:
     def list_scenes():
         JOBS.mkdir(exist_ok=True)
         scenes = [scene_status(path.parent) for path in JOBS.glob('*/status.json')]
-        return jsonify(sorted(scenes, key=lambda status: status['createdAt'], reverse=True))
+        scenes.sort(key=lambda status: status['createdAt'], reverse=True)
+        if object_scene_available(DEMO_OBJECTS, DEMO_SCENE / OBJECT_BACKGROUND):
+            scenes.append({
+                'id': 'room1', 'title': 'Room 1 · Movable objects', 'state': 'ready',
+                'url': url_for('open_demo'), 'objects': True,
+            })
+        return jsonify(scenes)
 
     @app.post('/api/scenes')
     def upload_scene():
@@ -157,6 +179,29 @@ def create_app(steps: int) -> Flask:
         if filename not in {'scene.ply', 'settings.json'}:
             abort(404)
         return send_from_directory(JOBS / str(scene_id) / 'result', filename)
+
+    @app.get('/room/<uuid:scene_id>/objects/<filename>')
+    def room_object_files(scene_id, filename):
+        if filename != 'objects.json' and not filename.endswith('.ply'):
+            abort(404)
+        return send_from_directory(JOBS / str(scene_id) / 'result' / 'objects', filename)
+
+    @app.get('/room/room1')
+    def open_demo():
+        if not object_scene_available(DEMO_OBJECTS, DEMO_SCENE / OBJECT_BACKGROUND):
+            abort(404, 'Download the Room 1 background with Git LFS first. See the README.')
+        return home()
+
+    @app.get('/room/room1/settings.json')
+    def demo_settings():
+        return send_from_directory(DEMO_SCENE, 'settings.json')
+
+    @app.get('/room/room1/objects/<filename>')
+    def demo_object_files(filename):
+        folder = DEMO_SCENE if filename == OBJECT_BACKGROUND else DEMO_OBJECTS
+        if filename != 'objects.json' and not filename.endswith('.ply'):
+            abort(404)
+        return send_from_directory(folder, filename)
 
     @app.get('/splat-viewer/<path:filename>')
     def viewer_files(filename):

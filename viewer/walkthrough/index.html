@@ -20,13 +20,16 @@
 
     <section id="stage" aria-label="Room viewer">
       <div id="render-surface"></div>
+      <div id="object-drag" hidden><div id="object-marker" hidden></div></div>
       <div id="view-status" class="view-status" role="status">Loading scenes…</div>
       <div id="viewer-actions" class="actions viewer-actions" hidden>
+        <select id="object-select" aria-label="Object to move" hidden></select>
         <button id="gesture-button" type="button" aria-controls="camera-inset" aria-expanded="false">Enable gestures</button>
         <button id="fullscreen-button" type="button">Fullscreen</button>
       </div>
       <p id="viewer-notice" class="notice error" role="status"></p>
       <p id="mouse-help" class="mouse-help" hidden>Drag to look <span>·</span> <kbd>WASD</kbd> to move <span>·</span> <kbd>R</kbd> to reset</p>
+      <p id="object-help" class="mouse-help" hidden>Drag to move the selected object</p>
       <aside id="camera-inset" class="camera-inset" aria-label="Gesture camera" hidden>
         <div class="camera-frame">
           <video id="gesture-video" muted playsinline></video>

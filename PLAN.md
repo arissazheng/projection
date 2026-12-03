@@ -32,6 +32,6 @@ The screen is centered at `z = 0`. The positive x-axis points right, the positiv
 
 ## Object interaction
 
-Start with two to four preselected objects. Segment them with SAM 2, reconstruct or inpaint the surfaces behind them, and fit a floor plane for translation. Compare the rule-based hand tracker with a small classifier for grab, release, and rotation. Use a separate 3D asset when an object needs to rotate far enough to reveal an obscured side.
+The Colab notebook uses SAM 3 to identify objects across captured views and export their splats separately. The walkthrough can move these objects horizontally with the mouse. The hole-fill tool can patch gaps on flat support surfaces offline. Gesture-based grabbing, placing objects on surfaces, and rotation are future work.
 
 See the [README](README.md) for setup and controls.

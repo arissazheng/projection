@@ -257,9 +257,14 @@ else:
 code('''
 #@title 8 · Open the walkthrough viewer
 import sys, threading, socket, logging
+from pathlib import Path
 sys.path.insert(0, '/content/projection')
 from pipeline import walkthrough as wt
 scene_id = open('/content/scene/scene_id.txt').read().strip()
+objects = Path('/content/objects')
+published_objects = wt.JOBS / scene_id / 'result' / 'objects'
+if (objects / 'objects.json').is_file() and not published_objects.exists():
+    published_objects.symlink_to(objects, target_is_directory=True)
 
 def port_open(port):
     with socket.socket() as s:
@@ -277,7 +282,7 @@ base = eval_js('google.colab.kernel.proxyPort(8181)')
 url = f"{base.rstrip('/')}/room/{scene_id}"
 from IPython.display import HTML, display
 display(HTML(f'<a href="{url}" target="_blank" style="font-size:18px">▶ Open walkthrough</a>'))
-print('Controls: 2 = Fly mode, WASD = move, drag/G = look, Q/E = up/down, R = reset')
+print('Drag to look, use WASD to move, and press R to reset. Choose an object in the viewer to move it if segmentation is ready.')
 print(f'✅ STEP 8 DONE: {url}' if port_open(8181) else '❌ STEP 8 FAILED: viewer server did not start')
 ''', title=True)
 

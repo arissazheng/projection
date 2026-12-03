@@ -23,6 +23,25 @@ Processing runs locally. The app saves finished scenes in `.walkthrough-data/` s
 
 For video, the importer decodes three candidate frames for each one it keeps and keeps the sharpest. Camera alignment tries COLMAP's global mapper (GLOMAP) first and falls back to incremental mapping if global places fewer than 70% of the frames. Set `WALKTHROUGH_MAPPER=incremental` before starting the server to skip the global mapper. The server log prints a `timing` line for each stage.
 
+### Move segmented objects
+
+With Git LFS installed, download the background for the sample room from the repository root.
+
+```bash
+git lfs pull --include="data/room1_scene/scene_without_objects.ply"
+```
+
+Select **Room 1 · Movable objects** from the scene menu. Choose an object from the **Object to move** menu and drag in the viewer to slide it horizontally. The ring marks the selected object. Choose **Explore room** to return to camera controls. Reopening the scene resets object positions.
+
+To segment a new capture, run the SAM 3 step in the [Colab notebook](colab/Room_Window_Colab.ipynb) after reconstruction. Open the walkthrough in the notebook to use the generated objects.
+
+Moving an object can expose a gap in the capture. The offline hole-fill tool can patch a flat support surface. For example, generate a patched background for the sample mug.
+
+```bash
+.walkthrough-venv/bin/python -m pipeline.hole_fill \
+  data/room1_scene/scene_without_objects.ply data/room1_objects/object_08_mug.ply /tmp/room1-patched.ply
+```
+
 ## Single-photo projection
 
 Run setup and prepare a scene from the repository root. Substitute your own image path.

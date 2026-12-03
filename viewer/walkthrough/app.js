@@ -1,4 +1,5 @@
 import { startGestures } from './gestures.js';
+import { attachObjects } from './objects.js';
 
 const sceneSelect = document.querySelector('#scene-select');
 const buildList = document.querySelector('#builds');
@@ -28,6 +29,7 @@ let pendingViewer = Promise.resolve();
 let currentScene = null;
 let viewer;
 let gestureSession;
+let objectSession;
 
 function stopGestures(notice = '') {
   gestureSession?.abort();
@@ -43,6 +45,8 @@ function showScene(scene) {
   currentScene = scene;
   const version = ++sceneVersion;
   stopGestures();
+  objectSession?.abort();
+  objectSession = undefined;
   viewer?.destroy();
   viewer = undefined;
   viewerActions.hidden = true;
@@ -67,9 +71,10 @@ function showScene(scene) {
     try {
       const { createViewer } = await import('/splat-viewer/index.js');
       if (version !== sceneVersion) return;
+      const model = scene.objects ? 'objects/scene_without_objects.ply' : 'scene.ply';
       const handle = await createViewer({
         container: surface,
-        contentUrl: `${scene.url}/scene.ply`,
+        contentUrl: `${scene.url}/${model}`,
         settings: `${scene.url}/settings.json`,
         ui: false,
         noanim: true,
@@ -90,12 +95,30 @@ function showScene(scene) {
         viewStatus.hidden = true;
         viewerActions.hidden = false;
         mouseHelp.hidden = false;
+        if (scene.objects) {
+          const session = new AbortController();
+          objectSession = session;
+          const loadingMessage = 'Loading movable objects…';
+          viewerNotice.textContent = loadingMessage;
+          attachObjects(handle, scene.url, session.signal, (selected) => {
+            if (selected) stopGestures();
+            gestureButton.disabled = selected;
+          }).then(() => {
+            if (!session.signal.aborted && viewerNotice.textContent === loadingMessage) {
+              viewerNotice.textContent = '';
+            }
+          }).catch((error) => {
+            if (session.signal.aborted) return;
+            console.error(error);
+            viewerNotice.textContent = 'Could not load movable objects.';
+          });
+        }
       };
       if (handle.state.loaded) {
         onReady();
       } else {
         handle.events.once('loaded:changed', onReady);
-        handle.app.assets.find('scene.ply', 'gsplat')?.once('error', showError);
+        handle.app.assets.find(model.split('/').pop(), 'gsplat')?.once('error', showError);
       }
     } catch (error) {
       showError(error);

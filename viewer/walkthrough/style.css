@@ -67,6 +67,25 @@ select { max-width: min(16rem, 49vw); }
 }
 
 #render-surface, .view-status { position: absolute; inset: 0; }
+#object-drag {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+#object-drag:active { cursor: grabbing; }
+#object-marker {
+  position: absolute;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid #deedaa;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #161a15;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
 .view-status {
   display: grid;
   place-items: center;
@@ -82,6 +101,7 @@ select { max-width: min(16rem, 49vw); }
 }
 
 .viewer-actions { top: .8rem; right: .8rem; }
+.viewer-actions select { background: #161a15f2; border-color: #686e62; max-width: 11rem; }
 .viewer-actions button { background: #161a15f2; border-color: #686e62; }
 .viewer-actions button[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); }
 .mouse-help, .notice {
@@ -136,7 +156,7 @@ kbd { font: inherit; font-weight: 650; }
 
 main:has(#stage.expanded) > :not(#stage) { visibility: hidden; }
 #stage:is(:fullscreen, .expanded) { border: 0; border-radius: 0; }
-#stage:is(:fullscreen, .expanded) .mouse-help { display: none; }
+#stage:is(:fullscreen, .expanded) #mouse-help { display: none; }
 
 #builds {
   display: grid;
@@ -199,6 +219,7 @@ input::file-selector-button {
 .form-actions { justify-content: flex-end; margin-top: .45rem; flex-wrap: wrap; }
 
 @media (max-width: 36rem) {
+  .viewer-actions { left: .8rem; flex-wrap: wrap; justify-content: flex-end; }
   .topbar > .actions { justify-content: flex-end; flex-wrap: wrap; }
   .mouse-help { right: .8rem; width: fit-content; }
   .camera-inset { bottom: 3.3rem; }
