@@ -66,7 +66,11 @@ select { max-width: min(16rem, 49vw); }
   background: #10120f;
 }
 
-#render-surface, .view-status { position: absolute; inset: 0; }
+#render-surface, #object-glow, .view-status { position: absolute; inset: 0; }
+#object-glow { pointer-events: none; }
+/* The glow does not need the scene’s full pixel resolution. */
+#object-glow .sse-viewer > canvas { width: 50%; height: 50%; filter: url(#interactive-object-glow); transform: scale(2); transform-origin: top left; }
+.glow-filter { position: absolute; width: 0; height: 0; pointer-events: none; }
 #object-drag {
   position: absolute;
   inset: 0;

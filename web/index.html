@@ -20,6 +20,21 @@
 
     <section id="stage" aria-label="Room viewer">
       <div id="render-surface"></div>
+      <div id="object-glow" aria-hidden="true"></div>
+      <svg class="glow-filter" aria-hidden="true" focusable="false">
+        <filter id="interactive-object-glow" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+          <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="closed"/>
+          <feMorphology in="closed" operator="erode" radius="3" result="filled"/>
+          <feGaussianBlur in="filled" stdDeviation="2" result="soft-mask"/>
+          <feComponentTransfer in="soft-mask" result="silhouette"><feFuncA type="linear" slope="10" intercept="-4"/></feComponentTransfer>
+          <feMorphology in="silhouette" operator="dilate" radius="2" result="expanded"/>
+          <feComposite in="expanded" in2="silhouette" operator="out" result="edge"/>
+          <feGaussianBlur in="edge" stdDeviation="2" result="blur"/>
+          <feMerge result="halo"><feMergeNode in="blur"/><feMergeNode in="edge"/></feMerge>
+          <feFlood flood-color="white" flood-opacity="0.9" result="white"/>
+          <feComposite in="white" in2="halo" operator="in"/>
+        </filter>
+      </svg>
       <div id="object-drag" hidden><div id="object-marker" hidden></div></div>
       <div id="view-status" class="view-status" role="status">Loading scenes…</div>
       <div id="viewer-actions" class="actions viewer-actions" hidden>
