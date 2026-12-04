@@ -1,59 +1,94 @@
 {
-  "objects": [
-    {
-      "id": 0,
-      "label": "Lidded pot",
-      "ply": "object_00.ply",
-      "center": [
-        0.47079917788505554,
-        0.4501468539237976,
-        0.605323851108551
-      ],
-      "splats": 7629
-    },
-    {
-      "id": 1,
-      "label": "Electric kettle",
-      "ply": "object_01.ply",
-      "center": [
-        0.5021650791168213,
-        0.3140435814857483,
-        1.7217013835906982
-      ],
-      "splats": 2141
-    },
-    {
-      "id": 2,
-      "label": "Utensil holder",
-      "ply": "object_02.ply",
-      "center": [
-        0.6264114379882812,
-        0.2797160744667053,
-        1.475710391998291
-      ],
-      "splats": 1232
-    },
-    {
-      "id": 3,
-      "label": "Paper towel roll",
-      "ply": "object_03.ply",
-      "center": [
-        0.6804690361022949,
-        0.29865676164627075,
-        1.3856229782104492
-      ],
-      "splats": 1218
-    },
-    {
-      "id": 4,
-      "label": "Oil bottle",
-      "ply": "object_04.ply",
-      "center": [
-        0.7389962673187256,
-        0.3128221035003662,
-        1.2266360521316528
-      ],
-      "splats": 1345
-    }
-  ]
+ "objects": [
+  {
+   "id": 0,
+   "label": "Lidded pot",
+   "ply": "object_00.ply",
+   "center": [
+    0.4692,
+    0.4501,
+    0.6023
+   ],
+   "splats": 7662,
+   "refined": {
+    "kept": 7480,
+    "dropped_strays": 149,
+    "filled": 182,
+    "radius": 0.0091,
+    "inside_footprint": 292
+   }
+  },
+  {
+   "id": 1,
+   "label": "Electric kettle",
+   "ply": "object_01.ply",
+   "center": [
+    0.5102,
+    0.3064,
+    1.7042
+   ],
+   "splats": 2707,
+   "refined": {
+    "kept": 2089,
+    "dropped_strays": 52,
+    "filled": 618,
+    "radius": 0.0146,
+    "inside_footprint": 689
+   }
+  },
+  {
+   "id": 2,
+   "label": "Utensil holder",
+   "ply": "object_02.ply",
+   "center": [
+    0.6264,
+    0.2621,
+    1.4741
+   ],
+   "splats": 1583,
+   "refined": {
+    "kept": 1157,
+    "dropped_strays": 75,
+    "filled": 426,
+    "radius": 0.0144,
+    "inside_footprint": 538
+   }
+  },
+  {
+   "id": 3,
+   "label": "Paper towel roll",
+   "ply": "object_03.ply",
+   "center": [
+    0.6792,
+    0.3072,
+    1.3573
+   ],
+   "splats": 1644,
+   "refined": {
+    "kept": 1188,
+    "dropped_strays": 30,
+    "filled": 456,
+    "radius": 0.018,
+    "inside_footprint": 517
+   }
+  },
+  {
+   "id": 4,
+   "label": "Oil bottle",
+   "ply": "object_04.ply",
+   "center": [
+    0.7412,
+    0.3129,
+    1.2257
+   ],
+   "splats": 1847,
+   "refined": {
+    "kept": 1323,
+    "dropped_strays": 22,
+    "filled": 524,
+    "radius": 0.0128,
+    "inside_footprint": 685
+   }
+  }
+ ]
 }

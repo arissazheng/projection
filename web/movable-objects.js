@@ -41,28 +41,87 @@ function loadAsset(app, url) {
   });
 }
 
-// The object's box in its own (PLY) coordinates, ignoring the 5% of splats farthest out on
-// each axis so a few strays do not inflate it.
-function robustBounds(asset) {
-  const centers = asset.resource?.centers;
-  if (!centers?.length) {
-    const box = asset.resource?.aabb;
-    if (!box) return null;
-    const { center: c, halfExtents: h } = box;
-    return { low: [c.x - h.x, c.y - h.y, c.z - h.z], high: [c.x + h.x, c.y + h.y, c.z + h.z] };
+// Read the splat centers straight from a binary little-endian PLY. The engine only keeps them
+// on some renderers, so the outline does not rely on it.
+async function plyCenters(url, signal) {
+  const buffer = await (await fetch(url, { signal })).arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const marker = 'end_header\n';
+  let end = -1;
+  for (let i = 0; i < Math.min(bytes.length, 65536) && end < 0; i++) {
+    if (bytes[i] === 0x65 && new TextDecoder().decode(bytes.subarray(i, i + marker.length)) === marker) end = i + marker.length;
   }
+  if (end < 0) return new Float32Array(0);
+  const header = new TextDecoder().decode(bytes.subarray(0, end)).split('\n');
+  const sizes = { char: 1, uchar: 1, short: 2, ushort: 2, int: 4, uint: 4, float: 4, double: 8,
+    int8: 1, uint8: 1, int16: 2, uint16: 2, int32: 4, uint32: 4, float32: 4, float64: 8 };
+  let count = 0;
+  let stride = 0;
+  let inVertex = false;
+  const offsets = {};
+  for (const line of header) {
+    const tokens = line.trim().split(/\s+/);
+    if (tokens[0] === 'element') {
+      inVertex = tokens[1] === 'vertex';
+      if (inVertex) count = Number(tokens[2]);
+    } else if (tokens[0] === 'property' && inVertex) {
+      if (['x', 'y', 'z'].includes(tokens[2])) offsets[tokens[2]] = stride;
+      stride += sizes[tokens[1]] ?? 4;
+    }
+  }
+  if (!count || !['x', 'y', 'z'].every((axis) => axis in offsets)) return new Float32Array(0);
+  const view = new DataView(buffer, end);
+  const centers = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    centers[i * 3] = view.getFloat32(i * stride + offsets.x, true);
+    centers[i * 3 + 1] = view.getFloat32(i * stride + offsets.y, true);
+    centers[i * 3 + 2] = view.getFloat32(i * stride + offsets.z, true);
+  }
+  return centers;
+}
+
+// Up to 400 of the object's splat centers in its own (PLY) coordinates, without the 5% farthest
+// from its middle, so stray splats do not stretch the outline.
+function outlinePoints(centers) {
+  if (!centers?.length) return new Float32Array(0);
   const count = centers.length / 3;
-  const low = [];
-  const high = [];
-  for (let axis = 0; axis < 3; axis++) {
+  const middle = [0, 1, 2].map((axis) => {
     const values = new Float32Array(count);
     for (let i = 0; i < count; i++) values[i] = centers[i * 3 + axis];
-    values.sort();
-    low.push(values[Math.floor(count * 0.05)]);
-    high.push(values[Math.min(count - 1, Math.floor(count * 0.95))]);
+    return values.sort()[count >> 1];
+  });
+  const distances = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    distances[i] = Math.hypot(centers[i * 3] - middle[0], centers[i * 3 + 1] - middle[1], centers[i * 3 + 2] - middle[2]);
   }
-  return { low, high };
+  const limit = Float32Array.from(distances).sort()[Math.floor(count * 0.95)];
+  const step = Math.max(1, Math.floor(count / 400));
+  const points = [];
+  for (let i = 0; i < count; i += step) {
+    if (distances[i] <= limit) points.push(centers[i * 3], centers[i * 3 + 1], centers[i * 3 + 2]);
+  }
+  return Float32Array.from(points);
 }
+
+// Convex hull of 2D points (monotone chain), counter-clockwise.
+function convexHull(points) {
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const point of points) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) lower.pop();
+    lower.push(point);
+  }
+  const upper = [];
+  for (let i = points.length - 1; i >= 0; i--) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], points[i]) <= 0) upper.pop();
+    upper.push(points[i]);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
+const SVG = 'http://www.w3.org/2000/svg';
+const OUTLINE_PADDING = 5; // pixels the outline sits outside the object's splats
 
 export async function attachObjects(viewer, url, signal, onSelection) {
   const { app } = viewer;
@@ -76,7 +135,11 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   if (!response.ok) throw new Error('Could not load the object list.');
   const { objects } = await response.json();
   if (signal.aborted) return;
-  const assets = await Promise.all(objects.map(({ ply }) => loadAsset(app, `${folder}/${encodeURIComponent(ply)}`)));
+  const urls = objects.map(({ ply }) => `${folder}/${encodeURIComponent(ply)}`);
+  const [assets, centers] = await Promise.all([
+    Promise.all(urls.map((objectUrl) => loadAsset(app, objectUrl))),
+    Promise.all(urls.map((objectUrl) => plyCenters(objectUrl, signal).catch(() => new Float32Array(0)))),
+  ]);
   if (signal.aborted || !assets.length) return;
 
   const Entity = app.root.constructor;
@@ -93,12 +156,15 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     app.root.addChild(entity);
     const box = document.createElement('div');
     box.className = 'object-highlight';
+    const svg = document.createElementNS(SVG, 'svg');
+    const outline = document.createElementNS(SVG, 'polygon');
+    svg.append(outline);
     const tag = document.createElement('span');
     tag.textContent = label;
-    box.append(tag);
+    box.append(svg, tag);
     highlights.append(box);
     return {
-      entity, box, bounds: robustBounds(assets[index]),
+      entity, box, outline, points: outlinePoints(centers[index]),
       center: [-center[0], -center[1], center[2]], label: `${label} ${id + 1}`,
     };
   });
@@ -168,25 +234,36 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   // slide that object along the floor, without picking it from the menu first.
   const corner = cameraEntity.getPosition().clone();
   const local = corner.clone();
-  function screenRect(item) {
-    if (!item.bounds) return null;
-    const { low, high } = item.bounds;
+  // The object's outline on screen: the convex hull of its projected splats, padded outward.
+  function screenOutline(item) {
+    const { points } = item;
+    if (!points.length) return null;
     const transform = item.entity.getWorldTransform();
     const eye = cameraEntity.getPosition();
     const forward = cameraEntity.forward;
-    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-    for (let i = 0; i < 8; i++) {
-      local.set(i & 1 ? high[0] : low[0], i & 2 ? high[1] : low[1], i & 4 ? high[2] : low[2]);
+    const projected = [];
+    for (let i = 0; i < points.length; i += 3) {
+      local.set(points[i], points[i + 1], points[i + 2]);
       transform.transformPoint(local, corner);
       const depth = (corner.x - eye.x) * forward.x + (corner.y - eye.y) * forward.y + (corner.z - eye.z) * forward.z;
-      if (depth <= camera.nearClip) return null;
+      if (depth <= camera.nearClip) continue;
       const screen = camera.worldToScreen(corner);
-      left = Math.min(left, screen.x);
-      right = Math.max(right, screen.x);
-      top = Math.min(top, screen.y);
-      bottom = Math.max(bottom, screen.y);
+      projected.push([screen.x, screen.y]);
     }
-    return { left, top, right, bottom };
+    if (projected.length < Math.max(3, points.length / 6)) return null; // mostly behind the camera
+    const hull = convexHull(projected);
+    const cx = hull.reduce((sum, p) => sum + p[0], 0) / hull.length;
+    const cy = hull.reduce((sum, p) => sum + p[1], 0) / hull.length;
+    const padded = hull.map(([x, y]) => {
+      const length = Math.hypot(x - cx, y - cy) || 1;
+      return [x + (x - cx) / length * OUTLINE_PADDING, y + (y - cy) / length * OUTLINE_PADDING];
+    });
+    const xs = padded.map((p) => p[0]);
+    const ys = padded.map((p) => p[1]);
+    return {
+      polygon: padded,
+      left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys),
+    };
   }
 
   function updateHighlights() {
@@ -194,7 +271,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     const height = highlights.clientHeight;
     const aimed = held ? undefined : pickupTarget(items, cameraEntity, width, height);
     for (const item of items) {
-      const rect = highlighting && screenRect(item);
+      const rect = highlighting && screenOutline(item);
       const visible = rect && rect.right > 0 && rect.bottom > 0 && rect.left < width && rect.top < height &&
         rect.right - rect.left < width * 1.5;
       item.box.hidden = !visible;
@@ -203,6 +280,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
       item.box.style.top = `${rect.top}px`;
       item.box.style.width = `${rect.right - rect.left}px`;
       item.box.style.height = `${rect.bottom - rect.top}px`;
+      item.outline.setAttribute('points', rect.polygon.map(([x, y]) => `${x - rect.left},${y - rect.top}`).join(' '));
       item.box.classList.toggle('active', item === selected || item === held?.item || item === boxDrag?.item);
       item.box.classList.toggle('aimed', item === aimed);
       // Smaller outlines sit on top, so an object inside a larger one's box stays clickable.

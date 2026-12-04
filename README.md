@@ -71,6 +71,12 @@ Moving an object can expose a surface that was hidden throughout the capture. Pa
   .room-explorer/exports/my-room/objects/scene_without_objects_filled.ply
 ```
 
+Segmented objects can come out with stray clusters and holes. `room_explorer.refine_objects` drops clusters separated from each object's body and moves background splats that sit inside the object's footprint, above its support surface and connected to it, into the object. Run it on an object bundle before the hole-fill tool. It keeps the first originals as `*.orig.ply`.
+
+```bash
+.room-explorer/venv/bin/python -m room_explorer.refine_objects .room-explorer/exports/my-room/objects
+```
+
 Pass a single object's PLY to patch one object. Each patch uses the surrounding surface colour as seen from above. The server loads the filled background when available. The interactive kitchen includes its filled background in Git LFS.
 
 ## Repository layout

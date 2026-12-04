@@ -94,14 +94,27 @@ select { max-width: min(16rem, 49vw); }
 
 .object-highlight {
   position: absolute;
-  border: 2px solid #deedaa99;
-  border-radius: .4rem;
-  background: #deedaa14;
-  box-shadow: 0 0 0 1px #161a1580, 0 0 .9rem #deedaa40;
+  pointer-events: none;
+  user-select: none;
+}
+
+.object-highlight svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.object-highlight polygon {
+  fill: #deedaa1f;
+  stroke: #e8f5b0;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 1px #161a15) drop-shadow(0 0 5px #deedaacc);
   cursor: grab;
-  pointer-events: auto;
-  touch-action: none;
-  transition: border-color .15s, background .15s;
+  pointer-events: all;
+  transition: fill .15s, stroke .15s;
 }
 
 .object-highlight span {
@@ -119,13 +132,13 @@ select { max-width: min(16rem, 49vw); }
   transition: opacity .15s;
 }
 
-.object-highlight:hover, .object-highlight.aimed, .object-highlight.active {
-  border-color: #deedaa;
-  background: #deedaa26;
+.object-highlight:hover polygon, .object-highlight.aimed polygon, .object-highlight.active polygon {
+  stroke: #deedaa;
+  fill: #deedaa2e;
 }
 
 .object-highlight:hover span, .object-highlight.aimed span, .object-highlight.active span { opacity: 1; }
-#object-highlights.dragging, #object-highlights.dragging .object-highlight { cursor: grabbing; }
+#object-highlights.dragging, #object-highlights.dragging polygon { cursor: grabbing; }
 
 #object-drag {
   position: absolute;
