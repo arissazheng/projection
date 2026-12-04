@@ -85,6 +85,48 @@ select { max-width: min(16rem, 49vw); }
   display: block;
 }
 
+#object-highlights {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.object-highlight {
+  position: absolute;
+  border: 2px solid #deedaa99;
+  border-radius: .4rem;
+  background: #deedaa14;
+  box-shadow: 0 0 0 1px #161a1580, 0 0 .9rem #deedaa40;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  transition: border-color .15s, background .15s;
+}
+
+.object-highlight span {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  margin-bottom: .25rem;
+  padding: .1rem .4rem;
+  border-radius: .3rem;
+  background: #161a15e6;
+  color: #deedaa;
+  font-size: .75rem;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity .15s;
+}
+
+.object-highlight:hover, .object-highlight.aimed, .object-highlight.active {
+  border-color: #deedaa;
+  background: #deedaa26;
+}
+
+.object-highlight:hover span, .object-highlight.aimed span, .object-highlight.active span { opacity: 1; }
+#object-highlights.dragging, #object-highlights.dragging .object-highlight { cursor: grabbing; }
+
 #object-drag {
   position: absolute;
   inset: 0;
@@ -121,7 +163,8 @@ select { max-width: min(16rem, 49vw); }
 .viewer-actions { top: .8rem; right: .8rem; }
 .viewer-actions select { background: #161a15f2; border-color: #686e62; max-width: 11rem; }
 .viewer-actions button { background: #161a15f2; border-color: #686e62; }
-.viewer-actions button[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); }
+.viewer-actions button[aria-pressed="true"],
+.viewer-actions button[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: #161a15; }
 .mouse-help, .notice {
   left: .8rem;
   padding: .4rem .65rem;

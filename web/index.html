@@ -21,10 +21,12 @@
     <section id="stage" aria-label="Room viewer">
       <div id="render-surface"></div>
       <div class="grab-reticle" aria-hidden="true"></div>
+      <div id="object-highlights" aria-hidden="true"></div>
       <div id="object-drag" hidden><div id="object-marker" hidden></div></div>
       <div id="view-status" class="view-status" role="status">Loading scenes…</div>
       <div id="viewer-actions" class="actions viewer-actions" hidden>
         <select id="object-select" aria-label="Object to move" hidden></select>
+        <button id="highlight-button" type="button" aria-pressed="true" hidden>Highlight objects</button>
         <button id="gesture-button" type="button" aria-controls="camera-inset" aria-expanded="false">Enable gestures</button>
         <button id="fullscreen-button" type="button">Fullscreen</button>
       </div>
