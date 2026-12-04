@@ -114,6 +114,26 @@ select { max-width: min(16rem, 49vw); }
 
 .mouse-help { bottom: .8rem; }
 .notice { top: 3.7rem; left: auto; right: .8rem; max-width: min(26rem, 95%); }
+
+/* Capture check: grade of the open room, top left of the viewer. */
+.capture-note {
+  position: absolute;
+  z-index: 1;
+  top: .8rem;
+  left: .8rem;
+  max-width: min(22rem, 60%);
+  margin: 0;
+  padding: .4rem .65rem;
+  border-radius: .4rem;
+  background: #161a15ed;
+  font-size: .83rem;
+}
+.capture-note::before { content: "●"; margin-right: .4rem; }
+.capture-note[data-grade="good"]::before { color: #9fdc8c; }
+.capture-note[data-grade="fair"]::before { color: #f2cf6b; }
+.capture-note[data-grade="poor"]::before { color: #ff9b85; }
+.capture-note small { display: block; color: var(--muted); margin-top: .15rem; }
+#builds .capture-warning { color: #f2cf6b; }
 .mouse-help span, .gesture-help span { color: var(--muted); padding: 0 .16rem; }
 kbd { font: inherit; font-weight: 650; }
 .camera-inset {

@@ -27,6 +27,15 @@ Open the app and select a saved room from the scene menu. Press `Ctrl+C` in the 
 
 Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--steps 2000` for a quicker build or `--steps 10000` for a longer training run. Sparse coverage can smear as you explore, and the camera can pass through surfaces.
 
+### Capture check
+
+Right after camera alignment, before training, each build grades the capture as good, fair, or poor and shows the grade in the build list. A capture filmed mostly from one spot aligns fine but breaks apart as you walk, so a poor grade is the cue to re-film while walking through the room instead of waiting for training to finish.
+
+- **Room vs. travel** compares the median distance from the first camera to the room's surfaces with how far the camera moved. Walking through a room scores about 1–2; turning in place or shuffling a few centimetres scores 5–20. Good is 2 or less and poor is above 4.
+- **Well-placed points** is the share of 3D points seen from views at least 5° apart. Below 30% the grade drops to poor.
+
+The build saves the grade and every aligned camera position in `capture.json` beside `scene.ply`. When you open the room, a note shows the grade, and walking stays within a short distance of the filmed camera path, where the reconstruction holds together. Rooms built before the check have no `capture.json` and are not limited. CUDA training on Colab writes `capture.json` too, and `--import-scene` brings it along.
+
 ## Segmentation and object movement
 
 ### Open the shared rooms

@@ -1,3 +1,4 @@
+import { keepNearCapture, loadCapture } from './capture-bounds.js';
 import { startGestures } from './gesture-controls.js';
 import { attachObjects } from './movable-objects.js';
 
@@ -8,6 +9,7 @@ const surface = document.querySelector('#render-surface');
 const viewStatus = document.querySelector('#view-status');
 const viewerActions = document.querySelector('#viewer-actions');
 const viewerNotice = document.querySelector('#viewer-notice');
+const captureNote = document.querySelector('#capture-note');
 const mouseHelp = document.querySelector('#mouse-help');
 const gestureButton = document.querySelector('#gesture-button');
 const fullscreenButton = document.querySelector('#fullscreen-button');
@@ -48,6 +50,7 @@ function showScene(scene) {
   viewer = undefined;
   viewerActions.hidden = true;
   mouseHelp.hidden = true;
+  captureNote.hidden = true;
   viewStatus.hidden = false;
   if (!scene) return;
 
@@ -97,6 +100,7 @@ async function mountScene(scene, signal) {
       viewStatus.hidden = true;
       viewerActions.hidden = false;
       mouseHelp.hidden = false;
+      showCapture(handle, scene, signal);
       if (scene.objects) showObjects(handle, scene.url, signal);
     };
     if (handle.state.loaded) {
@@ -108,6 +112,30 @@ async function mountScene(scene, signal) {
   } catch (error) {
     showError(error);
   }
+}
+
+const CAPTURE_HINT = {
+  good: 'Walking should hold together',
+  fair: 'Some areas may smear up close',
+  poor: 'Surfaces break apart away from the filmed path',
+};
+
+// Capture check (room_explorer/capture_quality.py): show the grade and keep walking near
+// where the capture was filmed. Rooms built before the check have neither.
+async function showCapture(handle, scene, signal) {
+  const capture = await loadCapture(scene.url, signal);
+  if (signal.aborted) return;
+  const quality = capture ?? scene.quality;
+  if (!quality?.grade) return;
+  const limited = keepNearCapture(handle, capture, signal);
+  const label = `${quality.grade[0].toUpperCase()}${quality.grade.slice(1)} capture`;
+  const detail = document.createElement('small');
+  detail.textContent = [CAPTURE_HINT[quality.grade], limited && 'walking stays near the filmed path']
+    .filter(Boolean).join(' · ');
+  captureNote.dataset.grade = quality.grade;
+  captureNote.replaceChildren(label, detail);
+  captureNote.title = quality.advice ?? '';
+  captureNote.hidden = false;
 }
 
 async function showObjects(handle, url, signal) {
@@ -148,7 +176,7 @@ function renderScenes(scenes) {
   const buildChanges = JSON.stringify(builds);
   if (buildChanges !== buildSnapshot) {
     buildList.hidden = !builds.length;
-    buildList.replaceChildren(...builds.map(({ title, state, message }) => {
+    buildList.replaceChildren(...builds.map(({ title, state, message, quality }) => {
       const row = document.createElement('li');
       const name = document.createElement('strong');
       name.textContent = title;
@@ -156,6 +184,14 @@ function renderScenes(scenes) {
       status.className = state === 'failed' ? 'error' : 'hint';
       status.textContent = message;
       row.append(name, status);
+      // The capture check arrives right after alignment, before the long training step,
+      // so a weak capture can be re-filmed without waiting for the build to finish.
+      if (quality && state !== 'failed') {
+        const check = document.createElement('small');
+        check.className = quality.grade === 'good' ? 'hint' : 'capture-warning';
+        check.textContent = quality.grade === 'good' ? quality.summary : quality.advice;
+        row.append(check);
+      }
       return row;
     }));
     buildSnapshot = buildChanges;

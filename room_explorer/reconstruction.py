@@ -17,6 +17,7 @@ import numpy as np
 import pycolmap
 from PIL import Image, ImageOps
 
+from .capture_quality import assess as assess_capture, summary as capture_summary, write_capture
 
 REPO = Path(__file__).resolve().parent.parent
 WORKSPACE = REPO / '.room-explorer'
@@ -335,7 +336,10 @@ def train_splat(brush: str, training_input: Path, output: Path, steps: int, regi
 
 
 def reconstruct(paths: list[Path], dataset: Path, output: Path, steps: int,
-                report: ProgressCallback) -> tuple[dict, int, int]:
+                report: ProgressCallback,
+                on_quality: Callable[[dict], None] | None = None) -> tuple[dict, int, int]:
+    """Build a room. `on_quality` receives the capture check as soon as alignment is done,
+    so a poor capture can be flagged before the long training step."""
     kind = input_kind(paths)
     brush = brush_binary()
     dataset.mkdir()
@@ -352,8 +356,13 @@ def reconstruct(paths: list[Path], dataset: Path, output: Path, steps: int,
         raise ValueError(f'Only {registered} of {count} views had usable camera calibration. '
                          'Try capturing more overlapping views with the same lens and zoom.')
     camera = orient_model(model)
+    quality = assess_capture(model, count)
+    LOG.info('capture check: %s', capture_summary(quality))
+    if on_quality:
+        on_quality(quality)
     model.write(training_input / 'sparse')
     output.mkdir()
+    write_capture(output, quality)
     with timed('training'):
         train_splat(brush, training_input, output, steps, registered, count, report)
     return camera, registered, count

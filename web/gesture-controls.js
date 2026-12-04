@@ -3,7 +3,7 @@ const FRAME_INTERVAL_MS = 50;
 const STALE_FRAME_MS = 250;
 const FORWARD_INPUT = 0.24;
 
-function cameraControls() {
+export function cameraControls() {
   // The pinned SuperSplat viewer exposes camera angles through its debug panel.
   // Keep the two functions and close the panel before the next render.
   const toggle = () => window.dispatchEvent(new KeyboardEvent('keydown', {

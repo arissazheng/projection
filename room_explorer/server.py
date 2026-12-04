@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
 
+from .capture_quality import CAPTURE_FILE, summary as capture_summary
 from .reconstruction import DEFAULT_STEPS, REPO, TOOLS, WORKSPACE, input_kind, reconstruct
 from .scene_format import OBJECT_BACKGROUND, write_viewer_settings
 
@@ -114,6 +115,8 @@ def import_scene(source: Path) -> str:
         result.mkdir()
         shutil.copy2(model, result)
         shutil.copy2(settings, result)
+        if (source / CAPTURE_FILE).is_file():  # capture check and camera path from training
+            shutil.copy2(source / CAPTURE_FILE, result)
         if files:
             destination = result / 'objects'
             destination.mkdir()
@@ -122,20 +125,34 @@ def import_scene(source: Path) -> str:
                 shutil.copy2(path, destination)
         scene, base = create_scene(source.name)
         result.rename(scene / 'result')
-        write_status(scene, {**base, 'state': 'ready', 'message': 'Imported room'})
+        status = {**base, 'state': 'ready', 'message': 'Imported room'}
+        capture = scene / 'result' / CAPTURE_FILE
+        if capture.is_file():
+            check = json.loads(capture.read_text(encoding='utf-8'))
+            status['quality'] = {key: value for key, value in check.items() if key != 'cameras'}
+            status['quality']['summary'] = capture_summary(check)
+        write_status(scene, status)
     return scene.name
 
 
 def run_scene(scene: Path, base: dict, paths: list[Path], steps: int) -> None:
+    quality: dict = {}
+
     def report(state: str, message: str) -> None:
-        write_status(scene, {**base, 'state': state, 'message': message})
+        # Once alignment has graded the capture, every later status carries the grade so
+        # the app can warn about a weak capture while training is still running.
+        write_status(scene, {**base, 'state': state, 'message': message, **quality})
+
+    def on_quality(result: dict) -> None:
+        quality['quality'] = {key: value for key, value in result.items() if key != 'cameras'}
+        quality['quality']['summary'] = capture_summary(result)
 
     try:
         with TemporaryDirectory(dir=scene) as workspace:
             work = Path(workspace)
             result = work / 'result'
-            camera, registered, count = reconstruct(paths, work / 'dataset', result, steps, report)
-            publish_scene(scene, base, result, camera, registered, count)
+            camera, registered, count = reconstruct(paths, work / 'dataset', result, steps, report, on_quality)
+            publish_scene(scene, {**base, **quality}, result, camera, registered, count)
     except ValueError as error:
         report('failed', str(error))
     except Exception:
@@ -236,7 +253,7 @@ def create_app(steps: int) -> Flask:
 
     @app.get('/room/<scene_id>/<filename>')
     def room_files(scene_id, filename):
-        if filename not in {'scene.ply', 'settings.json'}:
+        if filename not in {'scene.ply', 'settings.json', CAPTURE_FILE}:
             abort(404)
         return send_from_directory(room_result(scene_id), filename)
 
