@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
 
 from .reconstruction import DEFAULT_STEPS, REPO, TOOLS, WORKSPACE, input_kind, reconstruct
-from .scene_format import OBJECT_BACKGROUND, write_viewer_settings
+from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_FILLED, write_viewer_settings
 
 
 JOBS = WORKSPACE / 'scenes'
@@ -244,7 +244,11 @@ def create_app(steps: int) -> Flask:
     def room_object_files(scene_id, filename):
         if filename != 'objects.json' and not filename.endswith('.ply'):
             abort(404)
-        return send_from_directory(room_result(scene_id) / 'objects', filename)
+        objects = room_result(scene_id) / 'objects'
+        # Prefer the hole-filled background (room_explorer.fill_holes) when it has been made.
+        if filename == OBJECT_BACKGROUND and is_ply(objects / OBJECT_BACKGROUND_FILLED):
+            filename = OBJECT_BACKGROUND_FILLED
+        return send_from_directory(objects, filename)
 
     @app.get('/splat-viewer/<path:filename>')
     def viewer_files(filename):

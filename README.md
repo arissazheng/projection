@@ -60,13 +60,16 @@ To view the result on your Mac, extract the ZIP and register the folder containi
 .room-explorer/venv/bin/python -m room_explorer.server --import-scene path/to/my-room
 ```
 
-Moving an object can expose gaps or fragments. The offline hole-fill tool can patch a flat support surface. This command writes a patched background for the sample mug.
+Moving an object can expose gaps or fragments where it covered the floor or a tabletop in every frame. The offline hole-fill tool patches the flat surface under every segmented object (about 15 s for the Jimmy segmentation test). Name the output `scene_without_objects_filled.ply` beside the background and the server shows it in place of the background.
 
 ```bash
 .room-explorer/venv/bin/python -m room_explorer.fill_holes \
   examples/jimmy_segmentation_test/objects/scene_without_objects.ply \
-  examples/jimmy_segmentation_test/objects/object_08_mug.ply /tmp/jimmy-patched.ply
+  examples/jimmy_segmentation_test/objects/objects.json \
+  examples/jimmy_segmentation_test/objects/scene_without_objects_filled.ply
 ```
+
+Pass a single object's PLY instead of `objects.json` to patch one object. Each patch takes the surrounding surface's colour as seen from above. Patches are untextured, and walls behind objects are not patched. Filled backgrounds are generated files and are ignored by Git.
 
 ## Repository layout
 
