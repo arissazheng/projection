@@ -24,16 +24,17 @@ function poseOf(landmarks) {
   const [index, middle, ring, pinky] = FINGERS.map(([joint, tip]) => distance(tip) > 1.15 * distance(joint));
   if (index && middle && ring && pinky) return 'look';
   if (index && !middle && !ring && !pinky) return 'forward';
+  if (!index && !middle && !ring && !pinky) return 'grab';
   return null;
 }
 
-export function gestureInput(viewer, camera, setStatus) {
+export function gestureInput(viewer, camera, setStatus, getObjects = () => undefined) {
   let pose = null;
   let stableFrames = 0;
   let palm = null;
   let moving = false;
 
-  function clear() {
+  function resetNavigation() {
     pose = null;
     stableFrames = 0;
     palm = null;
@@ -42,14 +43,33 @@ export function gestureInput(viewer, camera, setStatus) {
     setStatus('Ready');
   }
 
+  function clear() {
+    resetNavigation();
+    getObjects()?.release();
+  }
+
   function sample(landmarks) {
     const detected = poseOf(landmarks);
     if (detected !== pose) {
-      clear();
+      resetNavigation();
       pose = detected;
     }
-    if (!pose || ++stableFrames < 3) return;
+    if (++stableFrames < 3) return;
+    const objects = getObjects();
+    if (!landmarks) {
+      objects?.release();
+      setStatus('Ready');
+      return;
+    }
 
+    // Match the mirrored preview so moving right looks right.
+    const hand = { x: 1 - landmarks[9].x, y: landmarks[9].y };
+    const grabStatus = objects?.grabInput(pose, hand);
+    if (grabStatus) {
+      setStatus(grabStatus);
+      return;
+    }
+    if (pose !== 'look' && pose !== 'forward') return;
     if (pose === 'forward') {
       if (!moving) {
         viewer.setMoveInput(0, FORWARD_INPUT);
@@ -60,8 +80,6 @@ export function gestureInput(viewer, camera, setStatus) {
     }
 
     setStatus('Looking around');
-    // Match the mirrored preview so moving right looks right.
-    const hand = { x: 1 - landmarks[9].x, y: landmarks[9].y };
     palm ??= hand;
     const dx = hand.x - palm.x;
     const dy = hand.y - palm.y;
@@ -84,7 +102,7 @@ export function gestureInput(viewer, camera, setStatus) {
   return { sample, clear };
 }
 
-export async function startGestures({ viewer, video, status, signal, onError }) {
+export async function startGestures({ viewer, video, status, signal, onError, getObjects }) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('Open the walkthrough on localhost in a browser with camera access.');
   }
@@ -93,7 +111,7 @@ export async function startGestures({ viewer, video, status, signal, onError }) 
   const setStatus = (text) => {
     if (status.textContent !== text) status.textContent = text;
   };
-  const input = gestureInput(viewer, camera, setStatus);
+  const input = gestureInput(viewer, camera, setStatus, getObjects);
   let stream;
   let landmarker;
   let frameId;

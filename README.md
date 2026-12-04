@@ -31,16 +31,19 @@ Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--s
 
 ### Open the shared rooms
 
-After cloning or pulling the repo, use Git LFS to download the two saved reconstructions.
+After cloning or pulling the repo, use Git LFS to download the shared room assets.
 
 ```bash
-git lfs pull --include="examples/andys_kitchen/scene.ply,examples/jimmy_segmentation_test/objects/scene_without_objects.ply"
+git lfs pull --include="examples/**"
 ```
 
 - **Andy's Kitchen** opens the reconstruction saved from `IMG_3049`, with its original starting camera.
-- **Jimmy segmentation test** opens the saved segmented room. Pick an item from **Object to move** and drag to slide it horizontally. Choose **Explore room** to return to camera controls. Reopen the scene to reset object positions.
+- **Jimmy segmentation test** opens the shared room with 19 segmented objects.
+- **Andy's Kitchen · Interactive** includes a lidded pot, electric kettle, utensil holder, paper towel roll, and oil bottle. With gestures enabled, center the ring on a nearby object and make a fist. Move your hand to carry the object, then open your palm to place it at its starting height. Losing hand tracking cancels the pickup.
 
-Both rooms open directly from their saved splats and camera settings, so everyone can see the same reconstruction without processing the original video.
+For mouse control, pick an item from **Object to move** and drag it horizontally. Choose **Explore room** to resume navigation. Reopening the scene resets object positions.
+
+The rooms open directly from their saved splats and camera settings, so everyone can see the same reconstruction without processing the original video.
 
 ### Train and segment a new capture
 
@@ -60,13 +63,16 @@ To view the result on your Mac, extract the ZIP and register the folder containi
 .room-explorer/venv/bin/python -m room_explorer.server --import-scene path/to/my-room
 ```
 
-Moving an object can expose gaps or fragments. The offline hole-fill tool can patch a flat support surface. This command writes a patched background for the sample mug.
+Moving an object can expose a surface that was hidden throughout the capture. Pass `--patch-surfaces` to the segmentation command to estimate flat surfaces beneath movable objects. If the aligned training data is stored separately, pass its directory with `--work`. To patch an existing export, run the hole-fill tool on its object bundle.
 
 ```bash
 .room-explorer/venv/bin/python -m room_explorer.fill_holes \
-  examples/jimmy_segmentation_test/objects/scene_without_objects.ply \
-  examples/jimmy_segmentation_test/objects/object_08_mug.ply /tmp/jimmy-patched.ply
+  .room-explorer/exports/my-room/objects/scene_without_objects.ply \
+  .room-explorer/exports/my-room/objects/objects.json \
+  .room-explorer/exports/my-room/objects/scene_without_objects_filled.ply
 ```
+
+Pass a single object's PLY to patch one object. Each patch uses the surrounding surface colour as seen from above. The server loads the filled background when available. The interactive kitchen includes its filled background in Git LFS.
 
 ## Repository layout
 
@@ -75,16 +81,16 @@ Moving an object can expose gaps or fragments. The offline hole-fill tool can pa
 | `web/` | Browser interface, gesture controls, and object movement |
 | `room_explorer/` | Server, reconstruction, CUDA training, segmentation, and scene utilities |
 | `notebooks/` | Optional Colab launcher for the Python commands |
-| `examples/` | The two shared rooms, their starting cameras, and Jimmy's segmented objects |
+| `examples/` | Saved scenes, starting cameras, and segmented object assets |
 | `setup.sh` | Installs the app locally or into a CUDA environment |
 | `requirements.txt` | Python dependencies shared by local setup and Colab |
 
-Jimmy segmentation test uses the same object bundle layout as a segmented capture. Its `objects/` folder holds `objects.json`, the background `scene_without_objects.ply`, and one PLY per movable object. The ignored `.room-explorer/` folder holds local scenes, downloaded tools, and the Mac Python environment.
+The interactive kitchen's `objects/` folder holds `objects.json`, the background splats, and one PLY per movable object. The ignored `.room-explorer/` folder holds local scenes, downloaded tools, and the Mac Python environment.
 
 ## Architecture and evaluation
 
 Local reconstruction samples sharp frames with FFmpeg, estimates camera poses and corrects lens distortion with COLMAP, and trains a Gaussian splat with Brush. The server queues builds one at a time and serves the result to SuperSplat. COLMAP tries global mapping first and falls back to incremental mapping if fewer than 70% of views align. Set `WALKTHROUGH_MAPPER=incremental` to go straight to incremental mapping. The terminal logs timing for each stage.
 
-The Colab notebook uses CUDA training and SAM 3 to assign splats to objects across views. It exports an object-free background and separate object assets. Gesture-based grabbing, surface-aware placement, and rotation are future work.
+The Colab notebook uses CUDA training and SAM 3 to assign splats to objects across views. It exports an object-free background and separate object assets.
 
 For evaluation, record the number of aligned images and build times, then inspect motion between captured views. For novel-view comparisons, capture reference photos from measured floor marks and render from the same positions. Use PSNR, SSIM, or LPIPS to measure image similarity.

@@ -1,6 +1,7 @@
 """Fill the hole an object leaves in a Gaussian-splat room when it is removed or moved.
 
     python -m room_explorer.fill_holes BACKGROUND.ply OBJECT.ply OUT.ply
+    python -m room_explorer.fill_holes BACKGROUND.ply objects.json OUT.ply   # every object
 
 BACKGROUND.ply is the room with the object's splats removed (for example
 scene_without_objects.ply from room_explorer.segment), OBJECT.ply the object's splats.
@@ -26,11 +27,13 @@ need inpainting.
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
 
 from .ply import read_ply, write_ply
+from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_FILLED
 
 UP = np.array([0.0, -1.0, 0.0])  # the pipeline's PLY files store +y pointing down
 CELL = 0.12  # patch grid spacing, scene units
@@ -262,18 +265,44 @@ def fill_hole(background: np.ndarray, obj: np.ndarray, up: np.ndarray = UP, seed
     return ~ghost, patch, info
 
 
+def fill_objects(background: np.ndarray, objects: list[tuple[str, np.ndarray]]):
+    """Fill every object's hole in turn. Objects without a flat support are skipped."""
+    report = []
+    for name, obj in objects:
+        try:
+            keep, patch, info = fill_hole(background, obj)
+        except ValueError as error:
+            report.append((name, None, str(error)))
+            continue
+        background = np.concatenate([background[keep], patch])
+        report.append((name, info, None))
+    return background, report
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('background', type=Path)
-    ap.add_argument('object', type=Path)
-    ap.add_argument('out', type=Path)
+    ap.add_argument('object', type=Path, help="an object's PLY, or an objects.json from room_explorer.segment "
+                                              'to fill every object it lists')
+    ap.add_argument('out', type=Path, help=f'output PLY; name it {OBJECT_BACKGROUND_FILLED} beside '
+                                           f'{OBJECT_BACKGROUND} and the server shows it in its place')
     args = ap.parse_args()
-    background, obj = read_ply(args.background), read_ply(args.object)
-    keep, patch, info = fill_hole(background, obj)
-    write_ply(args.out, np.concatenate([background[keep], patch]), comment='Patched by room_explorer/fill_holes.py')
-    print(f'{info["hole_cells"]} patch splats over {info["footprint_cells"]} footprint cells, '
-          f'{info["ghosts_removed"]} ghost splats removed, surface normal {info["plane_normal"]}, '
-          f'visible surface {info["surface_shift"]:+.2f} from the fitted layer, patch colour {info["patch_rgb"]}')
+    background = read_ply(args.background)
+    if args.object.suffix == '.json':
+        listing = json.loads(args.object.read_text(encoding='utf-8'))['objects']
+        objects = [(f"{o['id']:02d} {o['label']}", read_ply(args.object.parent / o['ply'])) for o in listing]
+    else:
+        objects = [(args.object.stem, read_ply(args.object))]
+    filled, report = fill_objects(background, objects)
+    write_ply(args.out, filled, comment='Patched by room_explorer/fill_holes.py')
+    for name, info, error in report:
+        if error:
+            print(f'{name}: skipped ({error})')
+        else:
+            print(f'{name}: {info["hole_cells"]} patch splats, {info["ghosts_removed"]} ghosts removed, '
+                  f'patch colour {info["patch_rgb"]}')
+    done = sum(1 for _, info, _ in report if info)
+    print(f'filled {done} of {len(report)} objects -> {args.out} ({len(filled)} splats)')
 
 
 if __name__ == '__main__':

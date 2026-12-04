@@ -1,3 +1,37 @@
+const PICKUP_RANGE = 1.2;
+const PICKUP_RADIUS = 0.2;
+const HOLD_DISTANCE = 0.55;
+
+function worldCenter({ entity, center }) {
+  const point = entity.getPosition().clone();
+  point.x += center[0];
+  point.y += center[1];
+  point.z += center[2];
+  return point;
+}
+
+function pickupTarget(items, cameraEntity, width, height) {
+  const eye = cameraEntity.getPosition();
+  const camera = cameraEntity.camera;
+  let target;
+  let bestScore = Infinity;
+  for (const item of items) {
+    const center = worldCenter(item);
+    const offset = center.clone().sub(eye);
+    const distance = offset.length();
+    if (distance > PICKUP_RANGE || offset.dot(cameraEntity.forward) <= camera.nearClip) continue;
+
+    const screen = camera.worldToScreen(center);
+    const aimError = Math.hypot(screen.x - width / 2, screen.y - height / 2) / Math.min(width, height);
+    const score = aimError + 0.15 * distance / PICKUP_RANGE;
+    if (aimError <= PICKUP_RADIUS && score < bestScore) {
+      target = item;
+      bestScore = score;
+    }
+  }
+  return target;
+}
+
 function loadAsset(app, url) {
   return new Promise((resolve, reject) => {
     app.assets.loadFromUrl(url, 'gsplat', (error, asset) => {
@@ -35,21 +69,53 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   });
   let selected;
   let drag;
+  let held;
   select.replaceChildren(new Option('Explore room', ''), ...items.map(({ label }, index) => new Option(label, index)));
   select.hidden = false;
   app.renderNextFrame = true;
 
   function updateMarker() {
     if (!selected) return;
-    const point = selected.entity.getPosition().clone();
-    point.x += selected.center[0];
-    point.y += selected.center[1];
-    point.z += selected.center[2];
+    const point = worldCenter(selected);
     const screen = camera.worldToScreen(point);
     marker.hidden = screen.z <= 0 || screen.x < 0 || screen.y < 0 ||
       screen.x > overlay.clientWidth || screen.y > overlay.clientHeight;
     marker.style.left = `${screen.x}px`;
     marker.style.top = `${screen.y}px`;
+  }
+
+  function release() {
+    if (!held) return;
+    held.item.entity.setPosition(held.original);
+    held = undefined;
+    app.renderNextFrame = true;
+  }
+
+  function grabInput(pose, hand) {
+    if (pose === 'look' && held) {
+      const position = held.item.entity.getPosition();
+      held.item.entity.setPosition(position.x, held.original.y, position.z);
+      held = undefined;
+      app.renderNextFrame = true;
+      return 'Object placed';
+    }
+    if (!held && pose !== 'grab') return;
+
+    const { clientWidth: width, clientHeight: height } = app.graphicsDevice.canvas;
+    if (!width || !height) return 'Center a nearby object';
+    if (!held) {
+      const target = pickupTarget(items, cameraEntity, width, height);
+      if (!target) return 'Center a nearby object';
+      held = { item: target, original: target.entity.getPosition().clone() };
+    }
+
+    const x = width * (0.2 + 0.6 * hand.x);
+    const y = height * (0.25 + 0.55 * hand.y);
+    const point = camera.screenToWorld(x, y, HOLD_DISTANCE);
+    const { item } = held;
+    item.entity.setPosition(point.x - item.center[0], point.y - item.center[1], point.z - item.center[2]);
+    app.renderNextFrame = true;
+    return `Holding ${held.item.label} · Open palm to place`;
   }
 
   function planePoint(event) {
@@ -92,8 +158,10 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   overlay.addEventListener('lostpointercapture', () => { drag = undefined; }, { signal });
   app.on('frameend', updateMarker);
   signal.addEventListener('abort', () => {
+    release();
     app.off('frameend', updateMarker);
     select.hidden = overlay.hidden = marker.hidden = help.hidden = true;
     onSelection(false);
   }, { once: true });
+  return { grabInput, release };
 }

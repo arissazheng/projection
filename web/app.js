@@ -14,6 +14,7 @@ const fullscreenButton = document.querySelector('#fullscreen-button');
 const cameraInset = document.querySelector('#camera-inset');
 const gestureVideo = document.querySelector('#gesture-video');
 const gestureStatus = document.querySelector('#gesture-status');
+const grabHelp = document.querySelector('#grab-help');
 const importDialog = document.querySelector('#import-dialog');
 const importForm = document.querySelector('#import-form');
 const buildButton = document.querySelector('#build-button');
@@ -30,6 +31,7 @@ let currentScene = null;
 let viewer;
 let gestureSession;
 let sceneSession;
+let movableObjects;
 
 function stopGestures(notice = '') {
   gestureSession?.abort();
@@ -44,6 +46,8 @@ function showScene(scene) {
   currentScene = scene;
   stopGestures();
   sceneSession?.abort();
+  movableObjects = undefined;
+  grabHelp.hidden = true;
   viewer?.destroy();
   viewer = undefined;
   viewerActions.hidden = true;
@@ -114,11 +118,14 @@ async function showObjects(handle, url, signal) {
   const loadingMessage = 'Loading movable objects…';
   viewerNotice.textContent = loadingMessage;
   try {
-    await attachObjects(handle, url, signal, (selected) => {
+    const objects = await attachObjects(handle, url, signal, (selected) => {
       if (selected) stopGestures();
       gestureButton.disabled = selected;
     });
-    if (!signal.aborted && viewerNotice.textContent === loadingMessage) viewerNotice.textContent = '';
+    if (signal.aborted) return;
+    movableObjects = objects;
+    grabHelp.hidden = !objects;
+    if (viewerNotice.textContent === loadingMessage) viewerNotice.textContent = '';
   } catch (error) {
     if (signal.aborted) return;
     console.error(error);
@@ -251,6 +258,7 @@ gestureButton.addEventListener('click', async () => {
       status: gestureStatus,
       signal: session.signal,
       onError: stopGestures,
+      getObjects: () => movableObjects,
     });
   } catch (error) {
     if (!session.signal.aborted) stopGestures(error.message);
