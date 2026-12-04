@@ -20,6 +20,7 @@
 
     <section id="stage" aria-label="Room viewer">
       <div id="render-surface"></div>
+      <div class="grab-reticle" aria-hidden="true"></div>
       <div id="object-drag" hidden><div id="object-marker" hidden></div></div>
       <div id="view-status" class="view-status" role="status">Loading scenes…</div>
       <div id="viewer-actions" class="actions viewer-actions" hidden>
@@ -36,6 +37,7 @@
           <p id="gesture-status" class="gesture-status" role="status">Starting camera…</p>
         </div>
         <p class="gesture-help">Open palm to look <span>·</span> Index finger to move</p>
+        <p id="grab-help" class="gesture-help" hidden>Center a nearby object and make a fist to pick it up. Move your hand, then open it to place the object at its starting height.</p>
       </aside>
     </section>
 

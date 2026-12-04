@@ -19,8 +19,9 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
+from .fill_holes import fill_objects
 from .ply import read_ply, write_ply
-from .scene_format import OBJECT_BACKGROUND
+from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_FILLED
 from .train import load_dataset, log, require_cuda
 
 DEFAULT_PROMPTS = ('mug, cup, bottle, bowl, plate, book, laptop, keyboard, phone, remote control, lamp, '
@@ -271,6 +272,9 @@ def main():
     p = argparse.ArgumentParser(description='Segment the objects in a portable room export.')
     p.add_argument('room', help='Output directory from room_explorer.train')
     p.add_argument('--prompts', default=DEFAULT_PROMPTS)
+    p.add_argument('--work', help='Aligned work directory from training this exact scene')
+    p.add_argument('--patch-surfaces', action='store_true',
+                   help='Fill flat support surfaces beneath the selected objects')
     p.add_argument('--min-score', type=float, default=0.5)
     p.add_argument('--min-frames', type=int, default=3)
     p.add_argument('--min-views', type=int, default=3)
@@ -286,11 +290,11 @@ def main():
     args = p.parse_args()
 
     room = Path(args.room).expanduser().resolve()
-    work = room / 'work'
+    work = Path(args.work).expanduser().resolve() if args.work else room / 'work'
     scene = room / 'scene.ply'
     metadata = work / 'camera.json'
     if not scene.is_file() or not metadata.is_file():
-        p.error('Choose a trained room folder with scene.ply and work/camera.json.')
+        p.error(f'Segmentation requires the trained scene at {scene} and its aligned views at {metadata}.')
     try:
         require_cuda()
     except ValueError as error:
@@ -399,7 +403,14 @@ def main():
             })
 
         np.save(export / 'labels.npy', labels)
-        write_ply(export / OBJECT_BACKGROUND, rows[labels < 0])
+        background = rows[labels < 0]
+        write_ply(export / OBJECT_BACKGROUND, background)
+        if args.patch_surfaces and objects:
+            parts = [(obj['ply'], rows[labels == obj['id']]) for obj in objects]
+            filled, report = fill_objects(background, parts)
+            write_ply(export / OBJECT_BACKGROUND_FILLED, filled)
+            for name, info, error in report:
+                log(f'{name}: {error}' if error else f"{name}: {info['hole_cells']} patch splats")
         manifest = export / 'objects.json'
         manifest.write_text(json.dumps({
             'scene': scene.name, 'units': 'scene units (camera path ~3 units; not meters)',
@@ -412,6 +423,8 @@ def main():
         for path in export.iterdir():
             if path != manifest:
                 path.replace(out / path.name)
+        if not (args.patch_surfaces and objects):
+            (out / OBJECT_BACKGROUND_FILLED).unlink(missing_ok=True)
         manifest.replace(out / manifest.name)
         if not objects:
             (out / 'preview.jpg').unlink(missing_ok=True)

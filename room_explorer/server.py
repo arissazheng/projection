@@ -25,7 +25,7 @@ MEDIAPIPE = TOOLS / 'mediapipe'
 EXAMPLES = REPO / 'examples'
 BUNDLED_ROOMS = {
     '1d9ba403-8a8c-408e-8708-a0cc6f378343': ('andys_kitchen', "Andy's Kitchen"),
-    'room1': ('jimmy_segmentation_test', 'Jimmy segmentation test'),
+    'kitchen-interactive': ('andys_kitchen_interactive', "Andy's Kitchen · Interactive"),
 }
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
@@ -101,6 +101,8 @@ def import_scene(source: Path) -> str:
             names = [entry['ply'] for entry in entries]
         except (KeyError, TypeError) as error:
             raise ValueError('objects.json must list the PLY file for each object.') from error
+        if (objects / OBJECT_BACKGROUND_FILLED).exists():
+            names.append(OBJECT_BACKGROUND_FILLED)
         for name in [OBJECT_BACKGROUND, *names]:
             if not isinstance(name, str) or Path(name).name != name or not name.endswith('.ply'):
                 raise ValueError('Object filenames must be PLY files inside the objects folder.')

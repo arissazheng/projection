@@ -67,6 +67,24 @@ select { max-width: min(16rem, 49vw); }
 }
 
 #render-surface, .view-status { position: absolute; inset: 0; }
+.grab-reticle {
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.65rem;
+  height: 0.65rem;
+  transform: translate(-50%, -50%);
+  border: 1px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #161a15;
+  pointer-events: none;
+}
+
+#stage:has(#camera-inset:not([hidden]) #grab-help:not([hidden])) .grab-reticle {
+  display: block;
+}
+
 #object-drag {
   position: absolute;
   inset: 0;

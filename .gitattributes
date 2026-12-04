@@ -1,1 +1,2 @@
 examples/**/scene*.ply filter=lfs diff=lfs merge=lfs -text
+examples/andys_kitchen_interactive/objects/object_*.ply filter=lfs diff=lfs merge=lfs -text
