@@ -1,9 +1,9 @@
 """Fill the hole an object leaves in a Gaussian-splat room when it is removed or moved.
 
-    python -m pipeline.hole_fill BACKGROUND.ply OBJECT.ply OUT.ply
+    python -m room_explorer.fill_holes BACKGROUND.ply OBJECT.ply OUT.ply
 
 BACKGROUND.ply is the room with the object's splats removed (for example
-scene_without_objects.ply from colab/segment_objects.py), OBJECT.ply the object's splats.
+scene_without_objects.ply from room_explorer.segment), OBJECT.ply the object's splats.
 OUT.ply is the background with the hole patched. It contains every splat property, so
 any viewer that reads the original scene reads it too.
 
@@ -270,7 +270,7 @@ def main() -> None:
     args = ap.parse_args()
     background, obj = read_ply(args.background), read_ply(args.object)
     keep, patch, info = fill_hole(background, obj)
-    write_ply(args.out, np.concatenate([background[keep], patch]), comment='Patched by pipeline/hole_fill.py')
+    write_ply(args.out, np.concatenate([background[keep], patch]), comment='Patched by room_explorer/fill_holes.py')
     print(f'{info["hole_cells"]} patch splats over {info["footprint_cells"]} footprint cells, '
           f'{info["ghosts_removed"]} ghost splats removed, surface normal {info["plane_normal"]}, '
           f'visible surface {info["surface_shift"]:+.2f} from the fitted layer, patch colour {info["patch_rgb"]}')

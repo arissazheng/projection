@@ -1,6 +1,10 @@
-# Environments and downloaded tools
+# Room Explorer workspace and previous versions
+/.room-explorer/
+/.room-walkthrough/
+/.room-window/
 /.walkthrough-venv/
 /.walkthrough-tools/
+/.walkthrough-data/
 __pycache__/
 *.pyc
 .DS_Store
@@ -9,4 +13,3 @@ __pycache__/
 /*.mov
 /*.mp4
 /photos/
-/.walkthrough-data/

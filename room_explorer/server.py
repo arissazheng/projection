@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,28 +14,53 @@ from uuid import UUID, uuid4
 
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
 
-from .reconstruct_room import DEFAULT_STEPS, REPO, TOOLS, brush_binary, input_kind, reconstruct
+from .reconstruction import DEFAULT_STEPS, REPO, TOOLS, WORKSPACE, input_kind, reconstruct
+from .scene_format import OBJECT_BACKGROUND, write_viewer_settings
 
 
-JOBS = REPO / '.walkthrough-data'
-VIEWER = REPO / 'viewer'
+JOBS = WORKSPACE / 'scenes'
+VIEWER = REPO / 'web'
 SUPERSPLAT = TOOLS / 'supersplat' / 'package' / 'public'
 MEDIAPIPE = TOOLS / 'mediapipe'
-DEMO_SCENE = REPO / 'data' / 'room1'
-OBJECT_BACKGROUND = 'scene_without_objects.ply'
+EXAMPLES = REPO / 'examples'
+BUNDLED_ROOMS = {
+    '1d9ba403-8a8c-408e-8708-a0cc6f378343': ('andys_kitchen', "Andy's Kitchen"),
+    'room1': ('jimmy_segmentation_test', 'Jimmy segmentation test'),
+}
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
 
 
-def object_scene_available(scene: Path) -> bool:
-    objects = scene / 'objects'
-    if not (objects / 'objects.json').is_file():
-        return False
+def is_ply(path: Path) -> bool:
     try:
-        with (objects / OBJECT_BACKGROUND).open('rb') as model:
+        with path.open('rb') as model:
             return model.readline(5).strip() == b'ply'
     except FileNotFoundError:
         return False
+
+
+def object_scene_available(scene: Path) -> bool:
+    objects = scene / 'objects'
+    return (objects / 'objects.json').is_file() and is_ply(objects / OBJECT_BACKGROUND)
+
+
+def bundled_result(scene_id: str) -> Path | None:
+    if scene_id in BUNDLED_ROOMS:
+        result = EXAMPLES / BUNDLED_ROOMS[scene_id][0]
+        if (result / 'settings.json').is_file() and (
+            is_ply(result / 'scene.ply') or object_scene_available(result)
+        ):
+            return result
+    return None
+
+
+def room_result(scene_id: str) -> Path:
+    if result := bundled_result(scene_id):
+        return result
+    try:
+        return JOBS / str(UUID(scene_id)) / 'result'
+    except ValueError:
+        abort(404)
 
 
 def create_scene(title: str) -> tuple[Path, dict]:
@@ -50,28 +76,54 @@ def write_status(scene: Path, status: dict) -> None:
 
 
 def publish_scene(scene: Path, base: dict, result: Path, camera: dict, registered: int, count: int) -> None:
-    # The pinned SuperSplat v2 settings schema requires every post-effect even when disabled.
-    settings = {
-        'version': 2,
-        'tonemapping': 'none',
-        'highPrecisionRendering': False,
-        'background': {'color': [0, 0, 0]},
-        'postEffectSettings': {
-            'sharpness': {'enabled': False, 'amount': 0},
-            'bloom': {'enabled': False, 'intensity': 0.1, 'blurLevel': 2},
-            'grading': {'enabled': False, 'brightness': 1, 'contrast': 1, 'saturation': 1, 'tint': [1, 1, 1]},
-            'vignette': {'enabled': False, 'intensity': 0.5, 'inner': 0.3, 'outer': 0.75, 'curvature': 1},
-            'fringing': {'enabled': False, 'intensity': 0.5},
-        },
-        'cameras': [{'initial': camera}],
-        'animTracks': [],
-        'annotations': [],
-        'startMode': 'default',
-    }
-    (result / 'settings.json').write_text(json.dumps(settings), encoding='utf-8')
+    write_viewer_settings(result, camera)
     result.rename(scene / 'result')
     write_status(scene, {**base, 'state': 'ready', 'message': f'{registered} of {count} views aligned',
                          'registered': registered, 'views': count})
+
+
+def import_scene(source: Path) -> str:
+    """Register a portable room export in the local scene library."""
+    source = source.resolve()
+    model = source / 'scene.ply'
+    settings = source / 'settings.json'
+    if not is_ply(model) or not settings.is_file():
+        raise ValueError('Choose an export folder containing scene.ply and settings.json.')
+    if not isinstance(json.loads(settings.read_text(encoding='utf-8')), dict):
+        raise ValueError('settings.json must contain an object.')
+
+    objects = source / 'objects'
+    manifest = objects / 'objects.json'
+    files = []
+    if manifest.is_file():
+        try:
+            entries = json.loads(manifest.read_text(encoding='utf-8'))['objects']
+            names = [entry['ply'] for entry in entries]
+        except (KeyError, TypeError) as error:
+            raise ValueError('objects.json must list the PLY file for each object.') from error
+        for name in [OBJECT_BACKGROUND, *names]:
+            if not isinstance(name, str) or Path(name).name != name or not name.endswith('.ply'):
+                raise ValueError('Object filenames must be PLY files inside the objects folder.')
+            if not is_ply(objects / name):
+                raise ValueError(f'Missing or invalid object asset: {name}')
+            files.append(objects / name)
+
+    JOBS.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=JOBS, prefix='.import-') as temporary:
+        result = Path(temporary) / 'result'
+        result.mkdir()
+        shutil.copy2(model, result)
+        shutil.copy2(settings, result)
+        if files:
+            destination = result / 'objects'
+            destination.mkdir()
+            shutil.copy2(manifest, destination)
+            for path in files:
+                shutil.copy2(path, destination)
+        scene, base = create_scene(source.name)
+        result.rename(scene / 'result')
+        write_status(scene, {**base, 'state': 'ready', 'message': 'Imported room'})
+    return scene.name
 
 
 def run_scene(scene: Path, base: dict, paths: list[Path], steps: int) -> None:
@@ -99,6 +151,8 @@ def create_app(steps: int) -> Flask:
 
     def scene_status(scene: Path) -> dict:
         status = json.loads((scene / 'status.json').read_text(encoding='utf-8'))
+        if scene.name in BUNDLED_ROOMS:
+            status['title'] = BUNDLED_ROOMS[scene.name][1]
         if status['state'] in ACTIVE_STATES and scene.name not in active:
             status.update(state='failed', message='Processing was interrupted. Import the capture again.')
         if status['state'] == 'ready':
@@ -113,13 +167,20 @@ def create_app(steps: int) -> Flask:
 
     @app.get('/api/scenes')
     def list_scenes():
-        JOBS.mkdir(exist_ok=True)
-        scenes = [scene_status(path.parent) for path in JOBS.glob('*/status.json')]
+        JOBS.mkdir(parents=True, exist_ok=True)
+        bundled = {
+            scene_id: result for scene_id in BUNDLED_ROOMS if (result := bundled_result(scene_id))
+        }
+        scenes = [
+            scene_status(path.parent) for path in JOBS.glob('*/status.json')
+            if path.parent.name not in bundled
+        ]
         scenes.sort(key=lambda status: status['createdAt'], reverse=True)
-        if object_scene_available(DEMO_SCENE):
+        for scene_id, result in bundled.items():
             scenes.append({
-                'id': 'room1', 'title': 'Room 1 · Movable objects', 'state': 'ready',
-                'url': url_for('open_demo'), 'objects': True,
+                'id': scene_id, 'title': BUNDLED_ROOMS[scene_id][1], 'state': 'ready',
+                'url': url_for('open_scene', scene_id=scene_id),
+                'objects': object_scene_available(result),
             })
         return jsonify(scenes)
 
@@ -166,36 +227,24 @@ def create_app(steps: int) -> Flask:
     def upload_too_large(_):
         return jsonify(error='Choose a capture smaller than 1 GB.'), 413
 
-    @app.get('/room/<uuid:scene_id>')
+    @app.get('/room/<scene_id>')
     def open_scene(scene_id):
-        scene = JOBS / str(scene_id)
-        if not (scene / 'result' / 'scene.ply').is_file():
+        scene = room_result(scene_id)
+        if not (is_ply(scene / 'scene.ply') or object_scene_available(scene)):
             abort(404)
         return home()
 
-    @app.get('/room/<uuid:scene_id>/<filename>')
+    @app.get('/room/<scene_id>/<filename>')
     def room_files(scene_id, filename):
         if filename not in {'scene.ply', 'settings.json'}:
             abort(404)
-        return send_from_directory(JOBS / str(scene_id) / 'result', filename)
+        return send_from_directory(room_result(scene_id), filename)
 
-    @app.get('/room/room1')
-    def open_demo():
-        if not object_scene_available(DEMO_SCENE):
-            abort(404, 'Download the Room 1 background with Git LFS first. See the README.')
-        return home()
-
-    @app.get('/room/room1/settings.json')
-    def demo_settings():
-        return send_from_directory(DEMO_SCENE, 'settings.json')
-
-    @app.get('/room/room1/objects/<filename>')
-    @app.get('/room/<uuid:scene_id>/objects/<filename>')
-    def room_object_files(filename, scene_id=None):
+    @app.get('/room/<scene_id>/objects/<filename>')
+    def room_object_files(scene_id, filename):
         if filename != 'objects.json' and not filename.endswith('.ply'):
             abort(404)
-        scene = DEMO_SCENE if scene_id is None else JOBS / str(scene_id) / 'result'
-        return send_from_directory(scene / 'objects', filename)
+        return send_from_directory(room_result(scene_id) / 'objects', filename)
 
     @app.get('/splat-viewer/<path:filename>')
     def viewer_files(filename):
@@ -222,15 +271,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8181)
     parser.add_argument('--steps', type=int, default=DEFAULT_STEPS, help='Brush training steps per import')
+    parser.add_argument('--import-scene', type=Path, help='Add an exported room to the library and exit')
     args = parser.parse_args()
+    if args.import_scene:
+        try:
+            scene_id = import_scene(args.import_scene)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+        print(f'Room added. Open http://127.0.0.1:{args.port}/room/{scene_id} when the viewer is running.')
+        return
     if args.steps < 1:
         parser.error('--steps must be positive')
     if not (SUPERSPLAT / 'index.js').is_file():
-        parser.error('Run bash scripts/setup_walkthrough.sh to install the browser viewer.')
-    try:
-        brush_binary()
-    except ValueError as error:
-        parser.error(str(error))
+        parser.error('Run bash setup.sh to install the browser viewer.')
     logging.basicConfig(level=logging.INFO)
     create_app(args.steps).run(host='127.0.0.1', port=args.port, use_reloader=False)
 

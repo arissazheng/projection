@@ -141,7 +141,7 @@ export async function startGestures({ viewer, video, status, signal, onError }) 
     });
   } catch (error) {
     console.error(error);
-    throw new Error('Hand tracking could not start. Run scripts/setup_walkthrough.sh and try again.');
+    throw new Error('Hand tracking could not start. Run setup.sh and try again.');
   }
   if (signal.aborted) {
     landmarker.close();

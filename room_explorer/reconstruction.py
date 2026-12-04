@@ -19,7 +19,8 @@ from PIL import Image, ImageOps
 
 
 REPO = Path(__file__).resolve().parent.parent
-TOOLS = REPO / '.walkthrough-tools'
+WORKSPACE = REPO / '.room-explorer'
+TOOLS = WORKSPACE / 'tools'
 VIDEO_EXTENSIONS = {'.mov', '.mp4', '.m4v', '.avi', '.mkv', '.webm'}
 PHOTO_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif', '.tif', '.tiff'}
 MIN_VIEWS = 12
@@ -80,7 +81,7 @@ def brush_binary() -> str:
             return str(path)
     if path := shutil.which('brush_app'):
         return str(Path(path).resolve())
-    raise ValueError('Brush 0.3.0 is missing. Run scripts/setup_walkthrough.sh or set BRUSH_BIN.')
+    raise ValueError('Brush 0.3.0 is missing. Run setup.sh or set BRUSH_BIN.')
 
 
 def _extract_video_frames(video: Path, output: Path) -> None:

@@ -1,17 +1,17 @@
-# Room Window
+# Room Explorer
 
-Room Window is a CS 180 project for walking through a 3D room built from a video or a set of overlapping photos. The browser app handles capture uploads, camera navigation, and moving segmented objects.
+Room Explorer is a CS 180 project for walking through a 3D room built from a video or a set of overlapping photos. The browser app handles capture uploads, camera navigation, and moving segmented objects.
 
 ## Run locally
 
-On Apple Silicon macOS, install `uv`. Run setup and start the server from the repository root.
+On Apple Silicon macOS, install `uv`. From the repository root, run setup once and start the server. If you have the previous version running, stop it before running setup so it can move your saved rooms.
 
 ```bash
-bash scripts/setup_walkthrough.sh
-.walkthrough-venv/bin/python -m pipeline.walkthrough
+bash setup.sh
+.room-explorer/venv/bin/python -m room_explorer.server
 ```
 
-Open the app and select a saved room from the scene menu. Press `Ctrl+C` in the server terminal to stop it. [Open Room Window](http://127.0.0.1:8181/)
+Open the app and select a saved room from the scene menu. Press `Ctrl+C` in the server terminal to stop it. [Open Room Explorer](http://127.0.0.1:8181/)
 
 ### Navigation
 
@@ -25,46 +25,61 @@ Open the app and select a saved room from the scene menu. Press `Ctrl+C` in the 
 2. Click **Import capture**, choose one video or 12–500 overlapping photos, and click **Build walkthrough**.
 3. Leave the server running during reconstruction. When the build finishes, open the room from the scene menu.
 
-Finished rooms are saved in `.walkthrough-data/`. Start the server with `--steps 2000` for a quicker build or `--steps 10000` for a longer training run. Sparse coverage can smear as you explore, and the camera can pass through surfaces.
+Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--steps 2000` for a quicker build or `--steps 10000` for a longer training run. Sparse coverage can smear as you explore, and the camera can pass through surfaces.
 
 ## Segmentation and object movement
 
-### Try Room 1
+### Open the shared rooms
 
-If the sample room is missing from the scene menu, fetch its background with Git LFS from the repository root.
+After cloning or pulling the repo, use Git LFS to download the two saved reconstructions.
 
 ```bash
-git lfs pull --include="data/room1/objects/scene_without_objects.ply"
+git lfs pull --include="examples/andys_kitchen/scene.ply,examples/jimmy_segmentation_test/objects/scene_without_objects.ply"
 ```
 
-Select **Room 1 · Movable objects**, then pick an item from **Object to move**. The ring marks the selected item. Drag to slide it horizontally. Choose **Explore room** to return to camera controls. Reopen the scene to reset object positions.
+- **Andy's Kitchen** opens the reconstruction saved from `IMG_3049`, with its original starting camera.
+- **Jimmy segmentation test** opens the saved segmented room. Pick an item from **Object to move** and drag to slide it horizontally. Choose **Explore room** to return to camera controls. Reopen the scene to reset object positions.
 
-### Segment a new capture
+Both rooms open directly from their saved splats and camera settings, so everyone can see the same reconstruction without processing the original video.
 
-1. Open the notebook on a GPU runtime. Run Steps 1–5 to set up the repo and reconstruct the room. [Colab notebook](colab/room_window.ipynb)
-2. Add a Colab secret named `HF_TOKEN` from an account with SAM 3 access. In Step 7, enter comma-separated object names or leave the prompt field blank to use the defaults.
-3. Run Step 8 to open the room with the detected objects. Use Step 9 to download the scene and object files.
+### Train and segment a new capture
+
+On a machine with NVIDIA CUDA and CUDA-enabled PyTorch, run these commands from the repository root. Set `HF_TOKEN` in the environment before running segmentation.
+
+```bash
+bash setup.sh --cuda
+python3 -m room_explorer.train path/to/room.mov --output .room-explorer/exports/my-room
+python3 -m room_explorer.segment .room-explorer/exports/my-room --prompts "mug, laptop, chair"
+```
+
+Training writes `scene.ply`, `settings.json`, and the aligned views in `work/`. Segmentation adds an `objects/` folder containing the movable objects and background. The [Colab notebook](notebooks/room_explorer.ipynb) runs the same commands on a GPU runtime and can download the viewer files as a ZIP.
+
+To view the result on your Mac, extract the ZIP and register the folder containing `scene.ply` and `settings.json`. The new room appears in your scene menu when you refresh.
+
+```bash
+.room-explorer/venv/bin/python -m room_explorer.server --import-scene path/to/my-room
+```
 
 Moving an object can expose gaps or fragments. The offline hole-fill tool can patch a flat support surface. This command writes a patched background for the sample mug.
 
 ```bash
-.walkthrough-venv/bin/python -m pipeline.hole_fill \
-  data/room1/objects/scene_without_objects.ply \
-  data/room1/objects/object_08_mug.ply /tmp/room1-patched.ply
+.room-explorer/venv/bin/python -m room_explorer.fill_holes \
+  examples/jimmy_segmentation_test/objects/scene_without_objects.ply \
+  examples/jimmy_segmentation_test/objects/object_08_mug.ply /tmp/jimmy-patched.ply
 ```
 
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
-| `viewer/` | The room browser, gesture controls, and object movement |
-| `pipeline/` | Flask server, room reconstruction, splat file I/O, and offline hole filling |
-| `colab/` | GPU training, SAM 3 segmentation, and the notebook |
-| `data/room1/` | Sample room settings and a bundle of segmented objects |
-| `scripts/` | Local setup and the browser asset installer shared with Colab |
+| `web/` | Browser interface, gesture controls, and object movement |
+| `room_explorer/` | Server, reconstruction, CUDA training, segmentation, and scene utilities |
+| `notebooks/` | Optional Colab launcher for the Python commands |
+| `examples/` | The two shared rooms, their starting cameras, and Jimmy's segmented objects |
+| `setup.sh` | Installs the app locally or into a CUDA environment |
 | `requirements.txt` | Python dependencies shared by local setup and Colab |
 
-Room 1 uses the same object bundle layout as a segmented capture. Its `objects/` folder holds `objects.json`, the background `scene_without_objects.ply`, and one PLY per movable object. Local builds and downloaded tools are stored in the ignored `.walkthrough-data/` and `.walkthrough-tools/` directories.
+Jimmy segmentation test uses the same object bundle layout as a segmented capture. Its `objects/` folder holds `objects.json`, the background `scene_without_objects.ply`, and one PLY per movable object. The ignored `.room-explorer/` folder holds local scenes, downloaded tools, and the Mac Python environment.
 
 ## Architecture and evaluation
 

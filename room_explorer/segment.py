@@ -3,7 +3,7 @@
 SAM 3 segments + tracks text-prompted objects across the aligned video frames, then
 depth-checked voting assigns each Gaussian splat to an object (or background).
 
-Usage: python segment_objects.py --work /content/work --scene /content/scene/scene.ply --out /content/objects
+Usage: python -m room_explorer.segment ROOM_EXPORT
 Outputs: objects.json, labels.npy, object_XX_<label>.ply, scene_without_objects.ply, preview.jpg
 """
 
@@ -13,17 +13,15 @@ import argparse
 import json
 import pickle
 import re
-import sys
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from colab.train_scene import load_dataset, log
-from pipeline.ply import read_ply, write_ply
+from .ply import read_ply, write_ply
+from .scene_format import OBJECT_BACKGROUND
+from .train import load_dataset, log, require_cuda
 
 DEFAULT_PROMPTS = ('mug, cup, bottle, bowl, plate, book, laptop, keyboard, phone, remote control, lamp, '
                    'pillow, blanket, chair, stool, backpack, bag, box, basket, plant, vase, picture frame, '
@@ -270,10 +268,8 @@ def contact_sheet(path, objects, frames, label_maps, track_lists, cell=256, colu
 # ---------------------------------------------------------------- main
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument('--work', default='/content/work')
-    p.add_argument('--scene', default='/content/scene/scene.ply')
-    p.add_argument('--out', default='/content/objects')
+    p = argparse.ArgumentParser(description='Segment the objects in a portable room export.')
+    p.add_argument('room', help='Output directory from room_explorer.train')
     p.add_argument('--prompts', default=DEFAULT_PROMPTS)
     p.add_argument('--min-score', type=float, default=0.5)
     p.add_argument('--min-frames', type=int, default=3)
@@ -289,14 +285,24 @@ def main():
     p.add_argument('--precision', default='float16', choices=['float16', 'float32'])
     args = p.parse_args()
 
-    out = Path(args.out)
-    training = Path(json.loads((Path(args.work) / 'camera.json').read_text())['training'])
+    room = Path(args.room).expanduser().resolve()
+    work = room / 'work'
+    scene = room / 'scene.ply'
+    metadata = work / 'camera.json'
+    if not scene.is_file() or not metadata.is_file():
+        p.error('Choose a trained room folder with scene.ply and work/camera.json.')
+    try:
+        require_cuda()
+    except ValueError as error:
+        p.error(str(error))
+    out = room / 'objects'
+    training = work / json.loads(metadata.read_text(encoding='utf-8'))['training']
     prompts = [t.strip() for t in args.prompts.split(',') if t.strip()]
     frames, viewmats, Ks, _, _ = load_dataset(training)
     log(f'Segmenting {len(frames)} frames with {len(prompts)} prompts')
 
     t0 = time.time()
-    cache = Path(args.work) / 'sam3_cache.pkl'
+    cache = work / 'sam3_cache.pkl'
     key = {'prompts': prompts, 'precision': args.precision, 'window': args.window,
            'overlap': args.overlap, 'n': len(frames)}
     loaded = None
@@ -335,7 +341,7 @@ def main():
     group_list = list(groups.values())
     track_index = {t: g for g, members in enumerate(group_list) for t in members}
 
-    rows = read_ply(Path(args.scene))
+    rows = read_ply(scene)
     gs = splat_params(rows)
     t1 = time.time()
     k = max(len(group_list), 1)
@@ -393,11 +399,11 @@ def main():
             })
 
         np.save(export / 'labels.npy', labels)
-        write_ply(export / 'scene_without_objects.ply', rows[labels < 0])
+        write_ply(export / OBJECT_BACKGROUND, rows[labels < 0])
         manifest = export / 'objects.json'
         manifest.write_text(json.dumps({
-            'scene': str(args.scene), 'units': 'scene units (camera path ~3 units; not meters)',
-            'prompts': prompts, 'settings': {k: v for k, v in vars(args).items() if k != 'prompts'},
+            'scene': scene.name, 'units': 'scene units (camera path ~3 units; not meters)',
+            'prompts': prompts, 'settings': {k: v for k, v in vars(args).items() if k not in {'prompts', 'room'}},
             'objects': objects,
         }, indent=1), encoding='utf-8')
         contact_sheet(export / 'preview.jpg', objects, frames, label_maps, track_lists)

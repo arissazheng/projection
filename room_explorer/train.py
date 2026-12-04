@@ -1,26 +1,32 @@
-"""Colab runner for Room Window: the repo's own frame extraction + COLMAP alignment,
-with Brush's training step replaced by gsplat (CUDA). Produces the same scene folder
-(scene.ply + settings.json) the repo's walkthrough server serves.
-
-Usage: python colab/train_scene.py VIDEO [--steps 7000]
-"""
+"""Reconstruct a portable Room Explorer scene with COLMAP and gsplat on CUDA."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import math
-import shutil
-import sys
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
 
+from . import reconstruction as rr
+from .ply import write_ply
+from .scene_format import write_viewer_settings
+
 
 def log(msg: str) -> None:
     print(f'[{time.strftime("%H:%M:%S")}] {msg}', flush=True)
+
+
+def require_cuda() -> None:
+    try:
+        import torch
+    except ImportError as error:
+        raise ValueError('Install CUDA-enabled PyTorch and run setup.sh --cuda.') from error
+    if not torch.cuda.is_available():
+        raise ValueError('This command needs an NVIDIA CUDA GPU. Run it on a CUDA machine or in Colab.')
 
 
 # ---------------------------------------------------------------- data loading
@@ -73,8 +79,6 @@ SH_C0 = 0.28209479177387814
 
 def write_training_ply(path: Path, means, scales, quats, opacities, sh0, shN) -> None:
     """Standard 3DGS PLY (what Brush/INRIA/SuperSplat use)."""
-    from pipeline.ply import write_ply
-
     n = means.shape[0]
     f_dc = sh0.reshape(n, 3)
     f_rest = shN.transpose(0, 2, 1).reshape(n, -1)  # channel-major, like INRIA
@@ -199,44 +203,26 @@ def train(training: Path, output: Path, steps: int, sh_degree: int = 3, max_spla
 
 # ---------------------------------------------------------------- full pipeline
 
-def publish_export(output: Path, metadata: dict) -> str:
-    """Register a trained or restored scene with the walkthrough server."""
-    from pipeline import walkthrough
-
-    scene, base = walkthrough.create_scene(metadata.get('title', 'Room capture'))
-    with TemporaryDirectory(dir=scene) as temporary:
-        result = Path(temporary) / 'result'
-        result.mkdir()
-        shutil.copy2(output / 'scene.ply', result)
-        walkthrough.publish_scene(scene, base, result, metadata['camera'], metadata['registered'], metadata['count'])
-    shutil.copy2(scene / 'result' / 'settings.json', output)
-    (output / 'scene_id.txt').write_text(scene.name, encoding='utf-8')
-    return scene.name
+def build_scene(paths: list[Path], output: Path, steps: int, *, align_only: bool) -> None:
+    kind = rr.input_kind(paths)
+    if output.exists():
+        raise ValueError(f'Output already exists. Choose a new folder: {output}')
+    if not align_only:
+        require_cuda()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent) as temporary:
+        run = Path(temporary) / 'room'
+        prepare_and_train(paths, run, kind, steps, align_only)
+        run.rename(output)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument('inputs', nargs='+', help='One video, or 12-500 photos')
-    parser.add_argument('--repo', default=str(Path(__file__).resolve().parents[1]))
-    parser.add_argument('--out', default='/content/scene')
-    parser.add_argument('--work', default='/content/work')
-    parser.add_argument('--steps', type=int, default=7000)
-    parser.add_argument('--align-only', action='store_true')
-    args = parser.parse_args()
-
-    sys.path.insert(0, args.repo)
-    from pipeline import reconstruct_room as rr
-
-    paths = [Path(p) for p in args.inputs]
-    work, out = Path(args.work), Path(args.out)
-    shutil.rmtree(work, ignore_errors=True)
-    shutil.rmtree(out, ignore_errors=True)
-    work.mkdir(parents=True)
+def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align_only: bool) -> None:
+    work = run / 'work'
     dataset = work / 'dataset'
-    dataset.mkdir()
+    dataset.mkdir(parents=True)
 
     t0 = time.time()
-    kind = rr.input_kind(paths)
+
     def report(state, message):
         log(f'{state}: {message}')
 
@@ -252,18 +238,34 @@ def main() -> None:
     model.write(training / 'sparse')
     log(f'Alignment finished in {(time.time() - t0) / 60:.1f} min')
     metadata = {
-        'camera': camera, 'registered': registered, 'count': count, 'training': str(training),
-        'title': paths[0].stem if kind == 'video' else 'Room photos',
+        'camera': camera, 'registered': registered, 'count': count,
+        'training': training.relative_to(work).as_posix(),
     }
     (work / 'camera.json').write_text(json.dumps(metadata), encoding='utf-8')
-    if args.align_only:
+    if align_only:
         return
 
     t1 = time.time()
-    n = train(training, out, args.steps)
+    n = train(training, run, steps)
     log(f'Training finished in {(time.time() - t1) / 60:.1f} min, {n:,} splats')
+    write_viewer_settings(run, camera)
 
-    log(f'DONE scene_id={publish_export(out, metadata)}')
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('inputs', type=Path, nargs='+', help='One video or 12–500 photos')
+    parser.add_argument('--output', type=Path, required=True, help='New folder for the room and its aligned views')
+    parser.add_argument('--steps', type=int, default=7000)
+    parser.add_argument('--align-only', action='store_true')
+    args = parser.parse_args()
+    if args.steps < 1:
+        parser.error('--steps must be positive')
+    output = args.output.expanduser().resolve()
+    try:
+        build_scene(args.inputs, output, args.steps, align_only=args.align_only)
+    except ValueError as error:
+        parser.error(str(error))
+    log(f'Output saved to {output}')
 
 
 if __name__ == '__main__':
