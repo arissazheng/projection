@@ -243,6 +243,93 @@ def vote(means_np, gs_np, viewmats, Ks, label_maps, track_index, k, depth_tol):
     return uniq.cpu().numpy(), counts.cpu().numpy(), seen.cpu().numpy()
 
 
+def vote_contribution(gs_np, viewmats, Ks, label_maps, track_index, k, frames_used, chunk=15):
+    """FlashSplat-style vote: a splat's score for an object is the alpha-blended weight it contributes
+    to that object's mask pixels. One backward pass per frame gives sum_p mask_k(p) * alpha_i(p) * T_i(p)
+    for every splat i, so occluded splats and faint haze splats get (almost) no weight.
+    Returns score[n, k] and total[n] (weight over every pixel, labeled or not)."""
+    import torch
+    from gsplat import rasterization
+    dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+    means, log_scales, quats, opacity_logit = (torch.from_numpy(a).to(dev) for a in gs_np)
+    scales, opac, quats = torch.exp(log_scales), torch.sigmoid(opacity_logit), torch.nn.functional.normalize(quats, dim=-1)
+    n = len(means)
+    score = torch.zeros(n, k, device=dev)
+    total = torch.zeros(n, device=dev)
+    max_id = max([int(m.max()) for m in label_maps] + [0])
+    lut = torch.full((max(max_id, max(track_index, default=0)) + 2,), -1, dtype=torch.int64, device=dev)
+    for tid, idx in track_index.items():
+        lut[tid] = idx
+    for f in frames_used:
+        labels = torch.from_numpy(label_maps[f].astype(np.int64)).to(dev)
+        h, w = labels.shape
+        obj = torch.where(labels >= 0, lut[labels.clamp(min=0)], torch.full_like(labels, -1))
+        V = torch.from_numpy(viewmats[f]).to(dev)[None]
+        K = torch.from_numpy(Ks[f]).to(dev)[None]
+        for start in range(-1, k, chunk):  # start=-1 handles the 'total' channel together with the first chunk
+            ks = list(range(max(start, 0), min(start + chunk, k))) if start >= 0 else []
+            channels = len(ks) + (1 if start == -1 else 0)
+            if channels == 0:
+                continue
+            colors = torch.ones(n, channels, device=dev, requires_grad=True)
+            img, _, _ = rasterization(means=means, quats=quats, scales=scales, opacities=opac, colors=colors,
+                                      viewmats=V, Ks=K, width=w, height=h, render_mode='RGB', packed=False)
+            up = torch.zeros(1, h, w, channels, device=dev)
+            c = 0
+            if start == -1:
+                up[..., 0] = 1.0
+                c = 1
+            for j, kk in enumerate(ks):
+                up[..., c + j] = (obj == kk).float()
+            img.backward(up)
+            g = colors.grad
+            if start == -1:
+                total += g[:, 0]
+            for j, kk in enumerate(ks):
+                score[:, kk] += g[:, c + j]
+            del colors, img, up, g
+    return score.cpu().numpy(), total.cpu().numpy()
+
+
+def assign_contribution(score, total, min_fraction, min_weight, opacity, min_opacity):
+    """A splat joins the object that owns most of its rendered weight, if it owns at least min_fraction
+    of it and the splat matters at all (total weight and opacity floors keep haze out)."""
+    best = score.argmax(1)
+    share = score[np.arange(len(score)), best] / np.maximum(total, 1e-9)
+    good = (share >= min_fraction) & (total >= min_weight) & (opacity >= min_opacity)
+    return np.where(good, best, -1).astype(np.int32)
+
+
+def evaluate_holdout(gs_np, labels, viewmats, Ks, label_maps, track_index, group_members, frames_held):
+    """Silhouette IoU on frames that were not used for voting: each object's own splats are rendered alone and
+    compared with SAM 3's mask for that object (union of its tracks) in the same frame."""
+    import torch
+    from gsplat import rasterization
+    dev = 'cuda' if torch.cuda.is_available() else 'cpu'
+    means, log_scales, quats, opacity_logit = (torch.from_numpy(a).to(dev) for a in gs_np)
+    results = {}
+    for obj in sorted(set(labels[labels >= 0].tolist())):
+        sel = torch.from_numpy(labels == obj).to(dev)
+        tracks = set(group_members[obj])
+        ious = []
+        for f in frames_held:
+            m = label_maps[f]
+            ref = np.isin(m, list(tracks))
+            if ref.sum() < 50:
+                continue  # object not visible in this frame
+            h, w = m.shape
+            _, alpha, _ = rasterization(
+                means=means[sel], quats=torch.nn.functional.normalize(quats[sel], dim=-1), scales=torch.exp(log_scales[sel]),
+                opacities=torch.sigmoid(opacity_logit[sel]), colors=torch.zeros(int(sel.sum()), 3, device=dev),
+                viewmats=torch.from_numpy(viewmats[f]).to(dev)[None], Ks=torch.from_numpy(Ks[f]).to(dev)[None],
+                width=w, height=h, render_mode='RGB', packed=False)
+            pred = (alpha[0, ..., 0] > 0.5).cpu().numpy()
+            inter, union = (pred & ref).sum(), (pred | ref).sum()
+            ious.append(float(inter / max(union, 1)))
+        results[int(obj)] = {'frames': len(ious), 'iou': float(np.mean(ious)) if ious else None}
+    return results
+
+
 def assign(uniq, counts, seen, n, k, min_views, min_fraction):
     splat = uniq // k
     obj = uniq % k
@@ -314,6 +401,11 @@ def main():
     p.add_argument('--depth-tol', type=float, default=0.05)
     p.add_argument('--max-area-frac', type=float, default=0.35, help='drop tracks whose mask ever covers more of the frame than this')
     p.add_argument('--contain', type=float, default=0.7, help='merge groups when box overlap / smaller box exceeds this')
+    p.add_argument('--vote', default='contribution', choices=['depth', 'contribution'],
+                   help="'depth' = original center-depth vote; 'contribution' = alpha-weighted (FlashSplat-style)")
+    p.add_argument('--min-weight', type=float, default=1.0, help='contribution vote: least total rendered weight a splat needs')
+    p.add_argument('--min-opacity', type=float, default=0.15, help='contribution vote: faint splats below this stay background')
+    p.add_argument('--holdout', type=int, default=5, help='every Nth frame is kept out of the vote and used for evaluation (0 = none)')
     p.add_argument('--no-cache', action='store_true')
     p.add_argument('--window', type=int, default=40)
     p.add_argument('--overlap', type=int, default=8)
@@ -370,8 +462,15 @@ def main():
     gs = splat_params(rows)
     t1 = time.time()
     k = max(len(group_list), 1)
-    uniq, counts, seen = vote(gs[0], gs, viewmats, Ks, label_maps, track_index, k, args.depth_tol)
-    labels = assign(uniq, counts, seen, len(rows), k, args.min_views, args.min_fraction)
+    held = [f for f in range(len(frames)) if args.holdout and f % args.holdout == 0]
+    used = [f for f in range(len(frames)) if f not in set(held)]
+    if args.vote == 'depth':
+        sub = lambda arr: [arr[f] for f in used]
+        uniq, counts, seen = vote(gs[0], gs, sub(viewmats), sub(Ks), sub(label_maps), track_index, k, args.depth_tol)
+        labels = assign(uniq, counts, seen, len(rows), k, args.min_views, args.min_fraction)
+    else:
+        score, total = vote_contribution(gs, viewmats, Ks, label_maps, track_index, k, used)
+        labels = assign_contribution(score, total, args.min_fraction, args.min_weight, 1 / (1 + np.exp(-gs[3])), args.min_opacity)
     log(f'Voting done in {(time.time() - t1):.0f} s')
 
     # Merge same-prompt groups that occupy the same 3D box (track lost and re-found).
@@ -416,6 +515,20 @@ def main():
             'best_frame_index': int(tracks[best]['best_frame']), 'ply': ply_name, 'sam3_track_ids': members,
         })
 
+    opac_all = 1 / (1 + np.exp(-gs[3]))
+    lab_mask = labels >= 0
+    metrics = {'vote': args.vote, 'objects': len(objects), 'labeled_splats': int(lab_mask.sum()),
+               'labeled_share': float(lab_mask.mean()), 'haze_share': float((opac_all[lab_mask] < 0.1).mean()) if lab_mask.any() else 0.0,
+               'mean_opacity': float(opac_all[lab_mask].mean()) if lab_mask.any() else 0.0,
+               'per_object_splats': {o['id']: o['splats'] for o in objects}}
+    if held:
+        per = evaluate_holdout(gs, labels, viewmats, Ks, label_maps, track_index,
+                               {i: track_lists[i] for i in track_lists}, held)
+        vals = [v['iou'] for v in per.values() if v['iou'] is not None]
+        metrics.update({'heldout_frames': len(held), 'heldout_iou_mean': float(np.mean(vals)) if vals else None, 'heldout_iou': per})
+    (out / 'eval.json').write_text(json.dumps(metrics, indent=1))
+    log(f"EVAL vote={args.vote} labeled={metrics['labeled_splats']:,} haze={metrics['haze_share']:.1%} "
+        f"heldout_iou={metrics.get('heldout_iou_mean')}")
     np.save(out / 'labels.npy', labels)
     write_ply(out / 'scene_without_objects.ply', rows[labels < 0])
     (out / 'objects.json').write_text(json.dumps({
