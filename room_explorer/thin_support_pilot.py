@@ -15,7 +15,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from . import carry_replay as replay
-from . import contact_plane
+from . import contact_patch, contact_plane
 from . import support_ray_pilot as rays
 
 
@@ -74,10 +74,10 @@ def capture_case(root, case, spec, views):
         verified[name] = p[(removed < 2) | (agrees > 0)]
     print(f'{case["id"]}: tabletop world z={height:.3f} m; '
           f'retained samples ' + ', '.join(f'{n} {len(verified[n])}/{len(p)}' for n,p in points.items()))
-    return original, boxes, points, verified
+    return original, boxes, points, verified, base, neighbors
 
 
-def local_graph(boxes, points, parent_points=None):
+def local_graph(boxes, points, parent_points=None, *, verify_patch=None):
     parent_points = points if parent_points is None else parent_points
     parents = {'desk':None}
     diagnostics = []
@@ -101,32 +101,41 @@ def local_graph(boxes, points, parent_points=None):
             else:
                 continue
             ok = overlap >= .30 and abs(gap) <= .025 and distance <= .045
-            diagnostics.append(dict(child=child, candidate=parent, gap_mm=round(gap*1000,2),
-                                    nearby_mm=round(distance*1000,2), overlap=round(overlap,3), eligible=bool(ok)))
+            debug = dict(child=child, candidate=parent, gap_mm=round(gap*1000,2),
+                         nearby_mm=round(distance*1000,2), overlap=round(overlap,3))
+            if ok and verify_patch is not None:
+                evidence = verify_patch(lower[:, :2], boxes[parent], base - gap)
+                debug.update(evidence._asdict())
+                ok = evidence.state != 'gap'
+            diagnostics.append(dict(debug, eligible=bool(ok)))
             if ok:
                 candidates.append((parent != 'desk', -abs(gap), overlap, parent))
         parents[child] = max(candidates)[-1] if candidates else None
     return parents, diagnostics
 
 
-def run(root, annotations, *, include_contact_plane=False):
+def run(root, annotations, *, include_contact_plane=False, verify_gaps=False):
     spec = json.loads(annotations.read_text())
     views = rays.inputs(root)
     rows, diagnostics = [], []
     for case in spec['cases']:
         name = case['id']
-        original, level, points, verified = capture_case(root, case, spec, views)
+        original, level, points, verified, origin, neighbors = capture_case(root, case, spec, views)
         truth = {'desk':None, **{o['id']:o['parent'] for o in case['objects']}}
         graphs = [replay.infer(original), replay.infer(level), local_graph(level, points),
                   local_graph(level, points, verified), (truth, [])]
         named_graphs = list(zip(METHODS, graphs))
         if include_contact_plane:
             named_graphs.append(('contact_plane', contact_plane.graph(level, points)))
+        if verify_gaps:
+            assess = contact_patch.verifier(origin, neighbors)
+            named_graphs.append(('local_gap_veto', local_graph(level, points, verify_patch=assess)))
+        moved_parents = sorted(truth if verify_gaps else set(truth.values()) - {None})
         for method, (graph, debug) in named_graphs:
             diagnostics.extend(dict(d, case=name, method=method, eligible=bool(d['eligible']),
                                     label=d['candidate']==truth[d['child']]) for d in debug)
             print(method, graph)
-            for parent in sorted(set(truth.values()) - {None}):
+            for parent in moved_parents:
                 expected, actual = replay.carried(parent, truth), replay.carried(parent, graph)
                 rows.append(dict(case=name, method=method, moved_parent=parent,
                                  expected=';'.join(sorted(expected)), actual=';'.join(sorted(actual)),
@@ -142,8 +151,11 @@ async def main():
     ap.add_argument('output', type=Path)
     ap.add_argument('--no-capture', action='store_true')
     ap.add_argument('--contact-plane', action='store_true', help='Include a fitted local contact-plane comparator')
+    ap.add_argument('--verify-gaps', action='store_true',
+                    help='Check local candidate gaps across views and replay moves of every object')
     args = ap.parse_args()
-    rows, diagnostics = run(args.data, args.annotations, include_contact_plane=args.contact_plane)
+    rows, diagnostics = run(args.data, args.annotations, include_contact_plane=args.contact_plane,
+                            verify_gaps=args.verify_gaps)
     replay.save(args.output, rows)
     args.output.with_name(args.output.stem+'_edges.json').write_text(json.dumps(diagnostics, indent=2)+'\n')
     for method in dict.fromkeys(row['method'] for row in rows):
@@ -152,9 +164,16 @@ async def main():
     if not args.no_capture:
         import qualia
         name = 'tum-thin-support-contact-plane' if args.contact_plane else 'tum-thin-support-followup'
+        if args.verify_gaps:
+            name = 'tum-gap-replay-v1' if args.contact_plane else 'tum-gap-replay-no-plane-v1'
         table = qualia.table(name, title='Thin support replay comparisons', replace_own=True)
         rcpt = await table.write(rows, row_ids=[f'{r["case"]}:{r["method"]}:{r["moved_parent"]}' for r in rows])
         print({k:rcpt[k] for k in ('claim_id','row_count')})
+        assessed = [edge for edge in diagnostics if 'state' in edge]
+        if assessed:
+            evidence = qualia.table('tum-gap-interface-diagnostics-v1', title='Assessed contact interfaces', replace_own=True)
+            receipt = await evidence.write(assessed, row_ids=[f'{e["case"]}:{e["child"]}:{e["candidate"]}' for e in assessed])
+            print({k:receipt[k] for k in ('claim_id','row_count')})
 
 
 if __name__ == '__main__':
