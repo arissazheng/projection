@@ -1,0 +1,28 @@
+# Benchmarking thin supports without a projector
+
+In a tabletop edit, a move of a tray should carry the object resting on it while leaving nearby objects on the desk. Test this behavior by predicting a support graph once and replaying scripted moves on that graph. No renderer, gesture input, projector, or physics engine is needed for this test.
+
+## CPU smoke test
+
+Use the [TUM RGB-D Freiburg 1 desk recording](https://cvg.cit.tum.de/data/datasets/rgbd-dataset/download) and the two annotated crops already used in the thin-support pilot. These crops are development examples, not held-out scenes. From the repo root with `numpy`, `scipy` and `Pillow` installed:
+
+```sh
+python -m unittest discover -s tests -v
+python -m room_explorer.thin_support_pilot \
+  /path/to/rgbd_dataset_freiburg1_desk examples/tum_carry_annotations.json \
+  /tmp/tum-contact-plane.csv --contact-plane --no-capture
+```
+
+The CSV gives the expected and predicted sets of carried objects for each move. A missed carry is a label in the expected set but absent from the prediction; an unintended carry is a predicted label absent from the expected set. The accompanying edges JSON records scored candidate relations. The optional `contact_plane` comparator uses a residual-clipped height plane fitted to nearby parent samples in the gravity frame, then ranks eligible parents by the absolute child-to-plane gap. A plane fit needs observed points spread in two directions. It is a local geometry baseline, not an implementation of a published end-to-end system.
+
+## Confirmation protocol
+
+| Question | Current evidence | Confirmation test |
+| --- | --- | --- |
+| Does local contact geometry recover thin supports better than boxes? | Tested on the pilot crops with measured depth; no held-out result. | Freeze thresholds and compare boxes, nearest-depth contact, and the fitted contact plane on new physical setups. |
+| Can multiple views reject plausible but wrong supports? | The pilot multi-view filter did not change carry decisions. | Use visually overlapping near misses and partly hidden contacts; compare a calibrated gap verifier with fused occupancy using identical masks, depth, and poses. |
+| Does the same result hold with reconstructed depth? | Unverified by the measured-depth smoke test. | Replay identical scenes and moves, replacing only measured depth with RGB-derived depth on the same view grid. |
+
+Select setups before running the methods. Include a thin-support positive, an adjacent or visually overlapping negative, and moves of objects with no children. Obtain labels from measured gaps or a separate inspection view. Hold out entire physical setups, rather than frames from the same scene. Report false support edges at matched true-edge recall, decision coverage if a method abstains, and missed and unintended carries separately. Give each method the same masks, poses and candidate inputs for comparisons that isolate the support selector. Report measured-depth and RGB-only results separately.
+
+[HoloScene](https://arxiv.org/abs/2510.05560) uses support geometry to build an editable, simulation-ready scene. [Support2Sim](https://arxiv.org/abs/2611.32727) infers intended supports and evaluates how many are realized after seating and simulation. This benchmark measures a different endpoint: whether an independently labeled object should follow one scripted edit. Neither paper's published headline numbers are a comparison for that endpoint. A head-to-head comparison would require running graph predictions on the same held-out scenes and scoring them with the same labels.

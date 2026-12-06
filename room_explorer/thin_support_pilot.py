@@ -15,6 +15,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from . import carry_replay as replay
+from . import contact_plane
 from . import support_ray_pilot as rays
 
 
@@ -108,7 +109,7 @@ def local_graph(boxes, points, parent_points=None):
     return parents, diagnostics
 
 
-def run(root, annotations):
+def run(root, annotations, *, include_contact_plane=False):
     spec = json.loads(annotations.read_text())
     views = rays.inputs(root)
     rows, diagnostics = [], []
@@ -118,7 +119,10 @@ def run(root, annotations):
         truth = {'desk':None, **{o['id']:o['parent'] for o in case['objects']}}
         graphs = [replay.infer(original), replay.infer(level), local_graph(level, points),
                   local_graph(level, points, verified), (truth, [])]
-        for method, (graph, debug) in zip(METHODS, graphs):
+        named_graphs = list(zip(METHODS, graphs))
+        if include_contact_plane:
+            named_graphs.append(('contact_plane', contact_plane.graph(level, points)))
+        for method, (graph, debug) in named_graphs:
             diagnostics.extend(dict(d, case=name, method=method, eligible=bool(d['eligible']),
                                     label=d['candidate']==truth[d['child']]) for d in debug)
             print(method, graph)
@@ -137,16 +141,18 @@ async def main():
     ap.add_argument('annotations', type=Path)
     ap.add_argument('output', type=Path)
     ap.add_argument('--no-capture', action='store_true')
+    ap.add_argument('--contact-plane', action='store_true', help='Include a fitted local contact-plane comparator')
     args = ap.parse_args()
-    rows, diagnostics = run(args.data, args.annotations)
+    rows, diagnostics = run(args.data, args.annotations, include_contact_plane=args.contact_plane)
     replay.save(args.output, rows)
     args.output.with_name(args.output.stem+'_edges.json').write_text(json.dumps(diagnostics, indent=2)+'\n')
-    for method in METHODS:
+    for method in dict.fromkeys(row['method'] for row in rows):
         subset = [r for r in rows if r['method']==method]
         print(method, {k:sum(r[k] for r in subset) for k in ('correct','missed','unintended','exact')})
     if not args.no_capture:
         import qualia
-        table = qualia.table('tum-thin-support-followup', title='Thin support replay ablations', replace_own=True)
+        name = 'tum-thin-support-contact-plane' if args.contact_plane else 'tum-thin-support-followup'
+        table = qualia.table(name, title='Thin support replay comparisons', replace_own=True)
         rcpt = await table.write(rows, row_ids=[f'{r["case"]}:{r["method"]}:{r["moved_parent"]}' for r in rows])
         print({k:rcpt[k] for k in ('claim_id','row_count')})
 
