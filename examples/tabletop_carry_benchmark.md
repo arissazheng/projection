@@ -38,3 +38,7 @@ python -m room_explorer.audit_ocid /path/to/OCID-dataset.tar.gz
 ```
 
 For a bounded initial byte-range probe, pass `--allow-prefix` and treat the result strictly as an archive-prefix check. Do not select held-out scenes from unmatched frames, and do not count views or incremental placements of one setup as independent setups.
+
+## Contact evidence prototype
+
+`room_explorer.contact_evidence.classify_patch` takes depth residuals at a proposed contact patch, one row per separated camera group. A repeatable depth return behind a sample indicates free space there. A match within tolerance indicates a surface at that sample. Occluded, missing, edge-contaminated or contradictory readings stay unknown. Coverage is computed over all proposed samples, including the unknown ones. This primitive has controlled unit tests only. It is not yet connected to the replay benchmark: contact patch sampling and threshold calibration need to be specified before testing graph accuracy.
