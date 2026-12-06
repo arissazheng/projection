@@ -103,6 +103,23 @@ function outlinePoints(centers) {
   return Float32Array.from(points);
 }
 
+// Where the object touches the floor: the lowest slice of its splats, as a center and a radius in the PLY's own
+// coordinates (the PLY's y points down, so the lowest splats have the largest y).
+function footprintOf(points) {
+  if (points.length < 9) return null;
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (let i = 1; i < points.length; i += 3) { top = Math.min(top, points[i]); bottom = Math.max(bottom, points[i]); }
+  const slice = bottom - (bottom - top) * 0.15;
+  let x = 0, z = 0, n = 0;
+  for (let i = 0; i < points.length; i += 3) if (points[i + 1] >= slice) { x += points[i]; z += points[i + 2]; n++; }
+  if (!n) return null;
+  x /= n; z /= n;
+  let radius = 0;
+  for (let i = 0; i < points.length; i += 3) if (points[i + 1] >= slice) radius = Math.max(radius, Math.hypot(points[i] - x, points[i + 2] - z));
+  return { x, y: bottom, z, radius: Math.max(radius, 0.02) };
+}
+
 // Convex hull of 2D points (monotone chain), counter-clockwise.
 function convexHull(points) {
   points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -164,7 +181,8 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     box.append(svg, tag);
     highlights.append(box);
     return {
-      entity, box, outline, points: outlinePoints(centers[index]),
+      entity, box, outline, points: outlinePoints(centers[index]), footprint: footprintOf(outlinePoints(centers[index])),
+      home: [0, 0, 0],
       center: [-center[0], -center[1], center[2]], label: `${label} ${id + 1}`,
     };
   });
@@ -266,7 +284,43 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     };
   }
 
+  // A soft contact shadow under any object that has been moved, so it reads as resting on the floor
+  // instead of floating where the old, baked-in shadow no longer is.
+  const shadowLayer = document.createElementNS(SVG, 'svg');
+  shadowLayer.setAttribute('class', 'contact-shadows');
+  shadowLayer.innerHTML = '<defs><filter id="shadow-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs>';
+  highlights.before(shadowLayer);
+  const shadowPoint = new corner.constructor();
+  function updateShadow(item) {
+    let shadow = item.shadow;
+    const spot = item.footprint;
+    const moved = spot && item.entity.getPosition().distance(new corner.constructor(0, 0, 0)) > 0.01;
+    if (!moved) { if (shadow) shadow.setAttribute('visibility', 'hidden'); return; }
+    if (!shadow) {
+      shadow = document.createElementNS(SVG, 'polygon');
+      shadow.setAttribute('filter', 'url(#shadow-blur)');
+      shadowLayer.append(shadow);
+      item.shadow = shadow;
+    }
+    const transform = item.entity.getWorldTransform();
+    const eye = cameraEntity.getPosition();
+    const forward = cameraEntity.forward;
+    const ring = [];
+    for (let k = 0; k < 24; k++) {
+      const angle = (k / 24) * Math.PI * 2;
+      local.set(spot.x + Math.cos(angle) * spot.radius * 1.3, spot.y, spot.z + Math.sin(angle) * spot.radius * 1.3);
+      transform.transformPoint(local, shadowPoint);
+      const depth = (shadowPoint.x - eye.x) * forward.x + (shadowPoint.y - eye.y) * forward.y + (shadowPoint.z - eye.z) * forward.z;
+      if (depth <= camera.nearClip) { shadow.setAttribute('visibility', 'hidden'); return; }
+      const screen = camera.worldToScreen(shadowPoint);
+      ring.push(`${screen.x},${screen.y}`);
+    }
+    shadow.setAttribute('points', ring.join(' '));
+    shadow.setAttribute('visibility', 'visible');
+  }
+
   function updateHighlights() {
+    for (const item of items) updateShadow(item);
     const width = highlights.clientWidth;
     const height = highlights.clientHeight;
     const aimed = held ? undefined : pickupTarget(items, cameraEntity, width, height);
@@ -367,7 +421,8 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     release();
     app.off('frameend', updateMarker);
     app.off('frameend', updateHighlights);
-    for (const item of items) item.box.remove();
+    for (const item of items) { item.box.remove(); item.shadow?.remove(); }
+    shadowLayer.remove();
     highlightButton.hidden = true;
     select.hidden = overlay.hidden = marker.hidden = help.hidden = true;
     onSelection(false);
