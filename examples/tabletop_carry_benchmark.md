@@ -37,7 +37,7 @@ Inventory paired inputs without extracting the archive:
 python -m room_explorer.audit_ocid /path/to/OCID-dataset.tar.gz
 ```
 
-For a bounded initial byte-range probe, pass `--allow-prefix` and treat the result strictly as an archive-prefix check. Do not select held-out scenes from unmatched frames, and do not count views or incremental placements of one setup as independent setups.
+For a bounded initial byte-range probe, pass `--allow-prefix` and treat the result strictly as an archive-prefix check. When capturing multiple probes, use `--capture --table <unique-name>` for each downloaded byte range so its counts stay separate. The initial probes did not yield complete tabletop RGB/depth/mask triplets, so use the full release or a per-scene source for confirmation. Do not select held-out scenes from unmatched frames, and do not count views or incremental placements of one setup as independent setups.
 
 ## Contact evidence prototype
 

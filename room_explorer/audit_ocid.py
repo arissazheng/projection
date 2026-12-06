@@ -41,6 +41,7 @@ async def main():
     parser.add_argument('archive', type=Path)
     parser.add_argument('--allow-prefix', action='store_true')
     parser.add_argument('--capture', action='store_true')
+    parser.add_argument('--table', default='ocid-arid20-table-prefix-audit')
     args = parser.parse_args()
     frames, truncated = inventory(args.archive, allow_prefix=args.allow_prefix)
     rows = []
@@ -54,7 +55,7 @@ async def main():
     print(json.dumps(rows, indent=2))
     if args.capture:
         import qualia
-        receipt = await qualia.table('ocid-arid20-table-prefix-audit',
+        receipt = await qualia.table(args.table,
                                      title='Modality completeness in sampled OCID archive').write(rows, row_ids=[r['view'] for r in rows])
         print(receipt['claim_id'])
 
