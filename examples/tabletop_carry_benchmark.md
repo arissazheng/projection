@@ -26,3 +26,15 @@ The CSV gives the expected and predicted sets of carried objects for each move. 
 Select setups before running the methods. Include a thin-support positive, an adjacent or visually overlapping negative, and moves of objects with no children. Obtain labels from measured gaps or a separate inspection view. Hold out entire physical setups, rather than frames from the same scene. Report false support edges at matched true-edge recall, decision coverage if a method abstains, and missed and unintended carries separately. Give each method the same masks, poses and candidate inputs for comparisons that isolate the support selector. Report measured-depth and RGB-only results separately.
 
 [HoloScene](https://arxiv.org/abs/2510.05560) uses support geometry to build an editable, simulation-ready scene. [Support2Sim](https://arxiv.org/abs/2611.32727) infers intended supports and evaluates how many are realized after seating and simulation. This benchmark measures a different endpoint: whether an independently labeled object should follow one scripted edit. Neither paper's published headline numbers are a comparison for that endpoint. A head-to-head comparison would require running graph predictions on the same held-out scenes and scoring them with the same labels.
+
+## Candidate public test data: OCID ARID20
+
+The [TU Wien OCID archive](https://researchdata.tuwien.at/records/pcbjd-4wa12) contains RGB, 16-bit depth, instance masks and organized point clouds, with a tabletop subset that includes stacked objects. Its documented sequential stacking protocol identifies candidate scenes; it does not specify the individual support edges to score. Annotate direct support and near-miss pairs separately before seeing predictions. Do not assume the high and low streams are registered to one another. If relative camera poses cannot be verified, use one viewpoint for the first matched geometry baseline and defer the multiview comparison.
+
+Inventory paired inputs without extracting the archive:
+
+```sh
+python -m room_explorer.audit_ocid /path/to/OCID-dataset.tar.gz
+```
+
+For a bounded initial byte-range probe, pass `--allow-prefix` and treat the result strictly as an archive-prefix check. Do not select held-out scenes from unmatched frames, and do not count views or incremental placements of one setup as independent setups.
