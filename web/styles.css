@@ -301,5 +301,5 @@ input::file-selector-button {
 }
 
 /* Soft shadow under moved objects (drawn beneath the highlight outlines). */
-.contact-shadows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
-.contact-shadows polygon { fill: rgba(20, 16, 12, 0.45); }
+.contact-shadows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.contact-shadows polygon { fill: rgba(12, 9, 6, 0.55); }
