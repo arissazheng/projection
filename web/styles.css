@@ -75,7 +75,23 @@ select { max-width: min(16rem, 49vw); }
 }
 
 #object-drag:active { cursor: grabbing; }
-#object-marker {
+#support-review {
+  position: absolute;
+  z-index: 1;
+  left: .8rem;
+  bottom: 4rem;
+  width: min(21rem, calc(100% - 1.6rem));
+  max-height: 40%;
+  overflow: auto;
+  border: 1px solid #edbb73;
+  border-radius: .4rem;
+  background: #161a15f2;
+  color: #f3f2e9;
+  font-size: .83rem;
+}
+#support-review legend { background: #161a15; padding: 0 .3rem; }
+#support-review label { display: block; }
+#object-marker, .support-review-marker {
   position: absolute;
   width: 1rem;
   height: 1rem;
@@ -85,6 +101,8 @@ select { max-width: min(16rem, 49vw); }
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+
+.support-review-marker { border-color: #edbb73; border-style: dashed; }
 
 .view-status {
   display: grid;

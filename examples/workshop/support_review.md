@@ -1,6 +1,6 @@
 # Preserve-and-review for uncertain support links
 
-This is an **offline move preview**, not a browser feature or projector/user study. It computes the same proposed carries as the frozen gap-veto graph. For the selected move, it flags carried links that lack affirmative contact evidence. A rejected review link leaves that object and its supported descendants behind for the current move only. Accepting a link or leaving it unanswered preserves the automatic move. The preview neither adds previously missing support links nor changes the thresholds or graph. The browser drag handler currently translates only the selected object, so the automatic support-veto comparator below is an offline research baseline, not the shipped browser behavior.
+The **offline move replay** computes the same proposed carries as the frozen gap-veto graph. It flags carried links that lack affirmative contact evidence. A rejected review link leaves that object and its supported descendants behind for the current move only. Accepting a link or leaving it unanswered preserves the automatic move. The replay neither adds previously missing support links nor changes the thresholds or graph. The table below reports offline replay, not browser use or a projector/user study.
 
 | Label set | Same moves per policy | Missed labeled carries | Wrong labeled carries | Moves with a review prompt | Review links shown |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -19,6 +19,14 @@ PYTHONPATH=. python examples/workshop/support_review_replay.py \
   --tum /path/to/rgbd_dataset_freiburg1_desk \
   --graspnet /path/to/graspnet/scenes --out /tmp/support_review_replay.csv
 ```
+
+## Browser prototype
+
+To opt a scene in, supply an optional `support_edges` array in `objects/objects.json`. Each entry has `child` and `parent` matching object IDs, plus a `state` such as `contact` or `unassessed`. Supply only retained graph links; `gap` edges, unknown IDs, cycles and multiple parents invalidate the array and fall back to selected-object-only dragging. Existing manifests omit the array and keep that same selected-only behavior.
+
+Selecting a support shows dashed markers and checkboxes for uncertain links. Unchecked links carry by default. A checked object and its descendants stay put. When a drag separates endpoints, the editor retires that link for the loaded session; it does not rewrite the manifest, infer new contacts, or recompute depth. Reloading restores the original graph and scene.
+
+Run `node --test tests/support_review.test.mjs` with Node 22 from the repository root. The fixture sends drag and review events to the production handler using lightweight viewer and DOM substitutes. Its intentionally wrong neighbor link exercises the checkbox and descendant behavior. It does not measure physical accuracy or provide a browser rendering or user study.
 
 ## Physical test that can establish benefit
 
