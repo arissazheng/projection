@@ -16,6 +16,10 @@ The HILO reference is the first ray intersection with the released separately sc
 
 The [Bonn RGB-D lab](https://www.ipb.uni-bonn.de/data/rgbd-dynamic-dataset/) supplies a separately acquired Leica scan aligned by surveyed targets. We projected the released 1 mm subsampled point cloud, with no hole filling or alignment refinement against RGB-D. The median across the ten per-frame median absolute interior discrepancies was 32 mm, so we did not treat it as a validated 15 mm boundary reference. A coarse test retained 3,554 scanner surface sites and paired 120 mm forward probes with consistent support from projected scanner returns in both witness views. On those selected sites, at a common 60 mm cutoff the two-vote rule falsely called 0.14% of surfaces free and detected 61.25% of offsets; mean projective fusion yielded 1.52% and 89.62%. Default-cutoff OctoMap yielded 43.13% false-free and 76.39% detection on the same sites (10 mm grid, stride four, two views). That comparison uses different score cutoffs, one room, and selected scanner proxies. It neither proves continuous free space nor compares methods at matched error rates.
 
+## Foreground guard sensitivity
+
+Inspired by the conservative neighborhood minimum in [IDSet-3D](https://arxiv.org/abs/2611.40685), we required a proposed free-space vote to also clear the nearest valid return in a native 3×3 or 5×5 pixel neighborhood. Center-depth quality, the 15 mm tolerance and the rule for surface conflicts remained unchanged. The center-only configuration reproduced all 80 matched query/decision totals against previous sensor and mesh runs. The 5×5 guard reduced four-view boundary false-free rates in the five sensor-reference captures from 12.8% to 9.6%, and offset detection from 44.0% to 38.1%. At two views the guarded false-free rate was 4.3%. Using a complete-window requirement alone gave 12.1% and 42.0% with four views, so the error reduction does not require dropping windows with missing neighbors. These are fixed-cutoff comparisons, not a claim of better detection at the same false-free rate. Full per-capture detections and query counts are in `boundary_guard_rates.csv`.
+
 ## Reproduce
 
 Run from the repository root. Install NumPy, SciPy, Pillow, pandas, and tqdm. HILO rendering also uses `trimesh` and `embreex`. The scripts qualify the downloaded public data locally; adhere to the source dataset terms. No scans, sensor recordings, or posed meshes are checked in.
@@ -35,6 +39,11 @@ python "$W/budget_selection_ablation.py" --refs 64 \
         "$TUM/rgbd_dataset_freiburg3_long_office_household" \
   --graspnet "$GRASPNET" --out "$R/budget_pairs.csv"
 # Optionally pass --reference-counts /path/to/summary/by_distance.csv to check the frozen results.
+python "$W/boundary_guard.py" --refs 64 \
+  --tum "$TUM/rgbd_dataset_freiburg2_desk" "$TUM/rgbd_dataset_freiburg3_cabinet" \
+        "$TUM/rgbd_dataset_freiburg3_long_office_household" \
+  --graspnet "$GRASPNET" --hilo "$R/hilo/HILO_Dataset" --out "$R/guard.csv"
+python "$W/check_boundary_guard.py" "$R/guard.csv" "$R/budget_pairs.csv" "$R/hilo_scores/probe_counts.csv"
 
 python "$W/reference_bonn_fetch.py" --output "$R/bonn"
 curl -fL -o "$R/bonn/groundtruth_1mm_section.zip" \
