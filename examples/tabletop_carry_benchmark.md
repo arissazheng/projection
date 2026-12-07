@@ -51,6 +51,19 @@ python -m room_explorer.audit_ocid /path/to/OCID-dataset.tar.gz
 
 For a bounded initial byte-range probe, pass `--allow-prefix` and treat the result strictly as an archive-prefix check. When capturing multiple probes, use `--capture --table <unique-name>` for each downloaded byte range so its counts stay separate. The initial probes did not yield complete tabletop RGB/depth/mask triplets, so use the full release or a per-scene source for confirmation. Do not select held-out scenes from unmatched frames, and do not count views or incremental placements of one setup as independent setups.
 
+## Calibrated candidate scenes: GraspNet-1Billion
+
+The official [GraspNet release](https://graspnet.net/datasets.html) provides registered RGB-D frames, instance masks and camera transforms. Its `train_4.zip` public Google download supports byte ranges. List only the matching entries or add `--output-dir` to retrieve the listed files. Example for the scene used in the alignment check:
+
+```sh
+URL='https://drive.usercontent.google.com/download?id=1e8Xy7-lFhiXk0ugPOKvHKDiGTparmx00&export=download&confirm=t'
+python -m room_explorer.public_zip_range "$URL" 6803985160 \
+  --budget-mib 40 --match '^scene_0096/kinect/((camK|cam0_wrt_table|camera_poses)\.npy|(rgb|depth|label)/(0064|0128|0220)\.png)$' \
+  --output-dir /tmp/projection-graspnet-sample
+```
+
+Use `cam0_wrt_table @ camera_poses[frame]` as the camera-to-table transform, as in the [official GraspNet API](https://github.com/graspnet/graspnetAPI). This scene has matching RGB, measured depth, instance masks, and separated viewpoints, but the data do not directly label which contact carries weight. Scene 0096 remains an unscored candidate: a round object is visible inside a roll, but the sampled image views do not resolve whether the roll or the table supports it. Verify such contacts with independent side views or annotated object models and poses before using them as truth.
+
 ## Contact evidence prototype
 
 `room_explorer.contact_evidence.classify_patch` takes depth residuals at a proposed contact patch, one row per separated camera group. A repeatable depth return behind a sample indicates free space there. A match within tolerance indicates a surface at that sample. Occluded, missing, edge-contaminated or contradictory readings stay unknown. Coverage is computed over all proposed samples, including the unknown ones. Add `--verify-gaps` to the replay command to apply this check to the local-depth candidate list and replay moves of every annotated object, including objects with no expected children. The patch uses 10 mm cells in the observed lower child footprint that overlap the candidate parent bounds, at the candidate's estimated support height. Non-reference depth views test those sites. A verified gap can veto an edge; uncertain evidence leaves baseline ranking unchanged. The edges JSON records coverage and the decision for each assessed interface. These thresholds are exploratory and the TUM examples are development crops, so neither the command nor the unit tests establish real-world false-support rejection.
