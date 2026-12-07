@@ -1,0 +1,41 @@
+setup,region,reference,contrast,surface_delta,free_delta
+freiburg2_desk,boundary,anchor,four minus two views,0.03160653715695343,0.17300339192106073
+freiburg2_desk,boundary,crosschecked,four minus two views,-0.005152224824355973,0.14067899979670673
+freiburg2_desk,interior,anchor,four minus two views,-0.00792797147863919,0.01406882591093117
+freiburg2_desk,interior,crosschecked,four minus two views,-0.0032636666039038476,-0.01810637323373987
+freiburg3_cabinet,boundary,anchor,four minus two views,0.08280424159824486,0.11860519230129973
+freiburg3_cabinet,boundary,crosschecked,four minus two views,0.004484304932735425,0.0809550284161108
+freiburg3_cabinet,interior,anchor,four minus two views,-0.0014014524143202978,-0.02468467320677803
+freiburg3_cabinet,interior,crosschecked,four minus two views,-0.00679437728967287,-0.041477394508860344
+freiburg3_long_office_household,boundary,anchor,four minus two views,0.04715591670898934,0.15964956830878618
+freiburg3_long_office_household,boundary,crosschecked,four minus two views,-0.0020341741253051236,0.1499944712690281
+freiburg3_long_office_household,interior,anchor,four minus two views,-0.003190240838388682,0.030245301419905113
+freiburg3_long_office_household,interior,crosschecked,four minus two views,-0.003891419893697798,-0.014535367665022836
+graspnet_0017,boundary,anchor,four minus two views,0.02948717948717948,0.13087606837606838
+graspnet_0017,boundary,crosschecked,four minus two views,0.0,0.17668751002084337
+graspnet_0017,interior,anchor,four minus two views,-0.0038766569572958494,0.05229583190747977
+graspnet_0017,interior,crosschecked,four minus two views,-0.0014471267482728959,0.044177048283363995
+graspnet_0114,boundary,anchor,four minus two views,0.09568879844777817,0.182368321423501
+graspnet_0114,boundary,crosschecked,four minus two views,0.04166666666666667,0.18618054306779364
+graspnet_0114,interior,anchor,four minus two views,-0.0034373973122329114,0.06600936309461858
+graspnet_0114,interior,crosschecked,four minus two views,-0.003787065521398403,0.06408744918603249
+freiburg2_desk,boundary,anchor,session minus nominal calibration,0.0008942337341967393,-0.002574776441566451
+freiburg2_desk,interior,anchor,session minus nominal calibration,-0.00010272524019578483,-0.004451930630249623
+freiburg3_cabinet,boundary,anchor,session minus nominal calibration,0.004121929328856827,0.0029834125585879168
+freiburg3_cabinet,interior,anchor,session minus nominal calibration,0.002861707027842844,0.0011637935258779208
+freiburg3_long_office_household,boundary,anchor,session minus nominal calibration,0.0005840528186896871,-0.0010792280345353067
+freiburg3_long_office_household,interior,anchor,session minus nominal calibration,0.0011019830184416865,0.0007727655916821563
+freiburg2_desk,boundary,crosschecked,fraction retained,0.0658341042244835,0.3412812210915819
+freiburg2_desk,interior,crosschecked,fraction retained,0.2888331621245997,0.6629569762523415
+freiburg3_cabinet,boundary,crosschecked,fraction retained,0.0222384735564937,0.269055612804574
+freiburg3_cabinet,interior,crosschecked,fraction retained,0.3036300557640856,0.7087282064349206
+freiburg3_long_office_household,boundary,crosschecked,fraction retained,0.06241747079735906,0.3444768918232605
+freiburg3_long_office_household,interior,crosschecked,fraction retained,0.29026232705754007,0.637121124463472
+graspnet_0017_kinect,boundary,crosschecked,fraction retained,0.05,0.3375
+graspnet_0017_kinect,interior,crosschecked,fraction retained,0.6052677351223754,0.6739284383153187
+graspnet_0017_realsense,boundary,crosschecked,fraction retained,0.05128205128205128,0.2467948717948718
+graspnet_0017_realsense,interior,crosschecked,fraction retained,0.5003662835950735,0.5566766631564489
+graspnet_0114_kinect,boundary,crosschecked,fraction retained,0.10160427807486631,0.44786096256684493
+graspnet_0114_kinect,interior,crosschecked,fraction retained,0.6164989842314018,0.66999613040534
+graspnet_0114_realsense,boundary,crosschecked,fraction retained,0.10619469026548672,0.3672566371681416
+graspnet_0114_realsense,interior,crosschecked,fraction retained,0.5355716246389577,0.5958938484544318

@@ -23,6 +23,11 @@ A CPU rerun matched all archived rows on the original TUM sequence. This is a re
 
 The CSV gives the expected and predicted sets of carried objects for each move. A missed carry is a label in the expected set but absent from the prediction; an unintended carry is a predicted label absent from the expected set. The accompanying edges JSON records scored candidate relations. The optional `contact_plane` comparator uses a residual-clipped height plane fitted to nearby parent samples in the gravity frame, then ranks eligible parents by the absolute child-to-plane gap. A plane fit needs observed points spread in two directions. It is a local geometry baseline, not an implementation of a published end-to-end system.
 
+## Follow-up experiments
+
+- [Free-space evidence near RGB-D boundaries](workshop/depth_observability.md) compares matched view budgets and fusion controls on measured TUM and GraspNet depth. It scores ray evidence, not physical carries.
+- [Measured-depth carry replay on two GraspNet scenes](workshop/graspnet_replay.md) reports partial static visual labels and candidate-gate coverage. It contains no lift-verified hard negative.
+
 ## Confirmation protocol
 
 | Question | Current evidence | Confirmation test |
