@@ -39,6 +39,12 @@ python "$W/budget_selection_ablation.py" --refs 64 \
         "$TUM/rgbd_dataset_freiburg3_long_office_household" \
   --graspnet "$GRASPNET" --out "$R/budget_pairs.csv"
 # Optionally pass --reference-counts /path/to/summary/by_distance.csv to check the frozen results.
+python "$W/vote_tradeoff.py" \
+  --tum "$TUM/rgbd_dataset_freiburg2_desk" "$TUM/rgbd_dataset_freiburg3_cabinet" \
+        "$TUM/rgbd_dataset_freiburg3_long_office_household" \
+  --graspnet "$GRASPNET" --frozen "$W/budget_pair_rates.csv" --out "$R/vote_tradeoff"
+# Requires Matplotlib. The output can also be .pdf or .svg.
+python "$W/plot_vote_tradeoff.py" "$R/vote_tradeoff/vote_tradeoff_rates.csv" "$R/vote_tradeoff.png"
 python "$W/boundary_guard.py" --refs 64 \
   --tum "$TUM/rgbd_dataset_freiburg2_desk" "$TUM/rgbd_dataset_freiburg3_cabinet" \
         "$TUM/rgbd_dataset_freiburg3_long_office_household" \
@@ -54,5 +60,7 @@ python "$W/reference_bonn_coarse.py" --root "$R/bonn"
 python "$W/octomap_bonn_observability.py" "$R/bonn" /tmp/workshop_octomap_probe.so \
   /tmp/occupancy_stride_4/occupancy_development_cutoffs.csv "$R/bonn_octomap"
 ```
+
+At 15 mm, two of two gave 7.03% boundary surface reference disagreement and 28.69% boundary offset detection; two of four gave 12.76% and 43.98%; three of four gave 6.67% and 30.28%; four of four gave 3.16% and 17.29%. These are equal-capture averages across three TUM recordings and two GraspNet scenes, with sensor directions averaged within each GraspNet scene. The bootstrap resamples anchors jointly across rules within each sensor condition (4,000 draws, fixed seed); its intervals describe anchor-sampling sensitivity conditional on these captures, not performance on new scenes. The paired disagreement interval for three of four versus two of two is −1.31 to +0.49 percentage points. The threshold sweep holds the 15 mm surface-hit veto fixed and uses the same probes across rules. The 15 mm counts must reproduce all four vote policies in `budget_pair_rates.csv` before outputs are saved.
 
 The CSVs ending in `rates`, `counts`, or `audit` next to this guide contain aggregate counts or alignment summaries. HILO scene geometry and Bonn laser projections should be considered independent of one another; this benchmark does not fit one source to the other.
