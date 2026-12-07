@@ -33,6 +33,10 @@ The CSV gives the expected and predicted sets of carried objects for each move. 
 
 Select setups before running the methods. Include a thin-support positive, an adjacent or visually overlapping negative, and moves of objects with no children. Obtain labels from measured gaps or a separate inspection view. Hold out entire physical setups, rather than frames from the same scene. Report false support edges at matched true-edge recall, decision coverage if a method abstains, and missed and unintended carries separately. Give each method the same masks, poses and candidate inputs for comparisons that isolate the support selector. Report measured-depth and RGB-only results separately.
 
+### Physical-lift labels from phone footage
+
+Record a static multiview sequence before moving any objects. In a separate lift segment, move the proposed support while keeping the supported and nearby objects visible. Record which objects actually follow and which stay behind; a lift supplies carry labels, not camera registration, metric depth, masks, or evidence that a baseline would predict a false support. Once an object is rearranged, assign a new scene-state ID and do not combine its views or labels with the earlier arrangement. A single capture and lift are a diagnostic case, not an independent multi-scene benchmark. Keep private clips and frames outside the repository, and check location metadata before sharing them.
+
 [HoloScene](https://arxiv.org/abs/2510.05560) uses support geometry to build an editable, simulation-ready scene. [Support2Sim](https://arxiv.org/abs/2611.32727) infers intended supports and evaluates how many are realized after seating and simulation. This benchmark measures a different endpoint: whether an independently labeled object should follow one scripted edit. Neither paper's published headline numbers are a comparison for that endpoint. A head-to-head comparison would require running graph predictions on the same held-out scenes and scoring them with the same labels.
 
 ## Independent side-by-side control: UW table_small_1
