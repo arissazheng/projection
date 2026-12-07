@@ -266,7 +266,7 @@ def vote_contribution(gs_np, viewmats, Ks, label_maps, track_index, k, frames_us
         obj = torch.where(labels >= 0, lut[labels.clamp(min=0)], torch.full_like(labels, -1))
         V = torch.from_numpy(viewmats[f]).to(dev)[None]
         K = torch.from_numpy(Ks[f]).to(dev)[None]
-        for start in range(-1, k, chunk):  # start=-1 handles the 'total' channel together with the first chunk
+        for start in [-1] + list(range(0, k, chunk)):  # -1 = total-weight channel only; then object chunks 0..k-1
             ks = list(range(max(start, 0), min(start + chunk, k))) if start >= 0 else []
             channels = len(ks) + (1 if start == -1 else 0)
             if channels == 0:
