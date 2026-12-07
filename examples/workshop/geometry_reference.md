@@ -32,6 +32,8 @@ mkdir -p "$R/bonn"
 python "$W/hilo_extract.py" "$R/hilo" --budget-mib 200
 python "$W/hilo_observability.py" "$R/hilo/HILO_Dataset" "$R/hilo_scores"
 python "$W/hilo_summary.py" "$R/hilo_scores/probe_counts.csv" "$R/hilo_scores/scene_rates.csv"
+python "$W/hilo_shared_reference.py" "$R/hilo/HILO_Dataset" "$R/hilo_shared_reference" \
+  --frozen-counts "$R/hilo_scores/probe_counts.csv"
 
 # TUM and GRASPNET are the directories named in depth_observability.md.
 python "$W/budget_selection_ablation.py" --refs 64 \
