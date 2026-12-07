@@ -45,6 +45,16 @@ OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 python -m room_explorer.phone_pose_pilo
 
 Use `--start` and `--end` to exclude sections where objects or hands move. The tool assumes one fixed camera and matches all frame pairs, which becomes expensive as frame count grows. Review `metrics.json` and the saved sparse model; registration and reprojection error do not verify pose accuracy. Monocular scale is arbitrary, and sparse points are not aligned metric depth images or evidence of contact. Do not use this output directly with the gap verifier.
 
+For a CPU stereo feasibility check, install `opencv-python-headless` and select two static-scene image names from the same reconstruction:
+
+```sh
+python -m room_explorer.stereo_pose_probe \
+  --model /path/to/private-output/sparse/0 --images /path/to/private-output/images \
+  --left frame_left.jpg --right frame_right.jpg --output /path/to/new-private-stereo-output
+```
+
+This probe currently supports `SIMPLE_RADIAL` cameras and horizontal pairs with positive left disparity. It writes a rectified image, disparity array, and agreement statistics for shared sparse tracks. Specify `--num-disparities` if the default search range is too small. Sparse-track agreement is an internal consistency check, not independent ground truth; low-resolution rectification, occlusion, and unknown scale can still make an apparent contact unreliable. The disparity array is not a metric depth map and must not be fed to the frozen replay as one.
+
 ### Physical-lift labels from phone footage
 
 Record a static multiview sequence before moving any objects. In a separate lift segment, move the proposed support while keeping the supported and nearby objects visible. Record which objects actually follow and which stay behind; a lift supplies carry labels, not camera registration, metric depth, masks, or evidence that a baseline would predict a false support. Once an object is rearranged, assign a new scene-state ID and do not combine its views or labels with the earlier arrangement. A single capture and lift are a diagnostic case, not an independent multi-scene benchmark. Keep private clips and frames outside the repository, and check location metadata before sharing them.
