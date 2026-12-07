@@ -14,6 +14,8 @@ import cv2
 import numpy as np
 import pycolmap
 
+from .camera_geometry import colmap_simple_radial_to_opencv
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -34,9 +36,7 @@ def main():
     camera = model.cameras[left.camera_id]
     if camera.model_name != 'SIMPLE_RADIAL':
         raise ValueError('This diagnostic currently supports SIMPLE_RADIAL cameras only')
-    f, cx, cy, k = camera.params
-    K = np.array([[f, 0., cx], [0., f, cy], [0., 0., 1.]])
-    distortion = np.array([k, 0., 0., 0., 0.])
+    K, distortion = colmap_simple_radial_to_opencv(camera.params)
     left_pose, right_pose = left.cam_from_world(), right.cam_from_world()
     R = right_pose.rotation.matrix() @ left_pose.rotation.matrix().T
     t = (right_pose.translation - R @ left_pose.translation).reshape(3, 1)
@@ -61,8 +61,9 @@ def main():
     shared = sorted(points_l.keys() & points_r.keys())
     if not shared:
         raise ValueError('The selected views have no shared sparse points')
-    xy_l = np.array([points_l[p] for p in shared], dtype=np.float64)
-    xy_r = np.array([points_r[p] for p in shared], dtype=np.float64)
+    # COLMAP features are corner-based; OpenCV pixel centers are integer-valued.
+    xy_l = np.array([points_l[p] for p in shared], dtype=np.float64) - .5
+    xy_r = np.array([points_r[p] for p in shared], dtype=np.float64) - .5
     xy_l = cv2.undistortPoints(xy_l[:, None, :], K, distortion, R=R1, P=P1)[:, 0, :]
     xy_r = cv2.undistortPoints(xy_r[:, None, :], K, distortion, R=R2, P=P2)[:, 0, :]
     ij = np.rint(xy_l).astype(int)
