@@ -33,7 +33,7 @@ for stride in 4 8; do
     --tum "$TUM/rgbd_dataset_freiburg1_desk" "$TUM/rgbd_dataset_freiburg2_desk" \
     "$TUM/rgbd_dataset_freiburg3_cabinet" "$TUM/rgbd_dataset_freiburg3_long_office_household" \
     --graspnet "$GRASPNET" --refs 4 --stride "$stride" --resolution .01 --out "$R"
-  python "$W/octomap_observability_summary.py" "$R"
+  python "$W/octomap_observability_summary.py" "$R" --match-direct
 done
 ```
 

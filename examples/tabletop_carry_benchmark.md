@@ -27,6 +27,8 @@ The CSV gives the expected and predicted sets of carried objects for each move. 
 
 - [Free-space evidence near RGB-D boundaries](workshop/depth_observability.md) compares matched view budgets and fusion controls on measured TUM and GraspNet depth. It scores ray evidence, not physical carries.
 - [Measured-depth carry replay on two GraspNet scenes](workshop/graspnet_replay.md) reports partial static visual labels and candidate-gate coverage. It contains no lift-verified hard negative.
+- [Published occupancy controls](workshop/octomap_transfer.md) runs upstream OctoMap on the same query sites and candidate images as direct depth rules.
+- [Geometry references and witness pairs](workshop/geometry_reference.md) tests the view-budget effect on fitted object scans and audits a separately acquired laser reference.
 
 ## Confirmation protocol
 
