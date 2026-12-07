@@ -27,6 +27,18 @@ Select setups before running the methods. Include a thin-support positive, an ad
 
 [HoloScene](https://arxiv.org/abs/2510.05560) uses support geometry to build an editable, simulation-ready scene. [Support2Sim](https://arxiv.org/abs/2611.32727) infers intended supports and evaluates how many are realized after seating and simulation. This benchmark measures a different endpoint: whether an independently labeled object should follow one scripted edit. Neither paper's published headline numbers are a comparison for that endpoint. A head-to-head comparison would require running graph predictions on the same held-out scenes and scoring them with the same labels.
 
+## Independent side-by-side control: UW table_small_1
+
+Download the `table_small_1.tar` archives from the [UW RGB-D raw release](https://rgbd-dataset.cs.washington.edu/dataset/rgbd-scenes/) and the [UW aligned release](https://rgbd-dataset.cs.washington.edu/dataset/rgbd-scenes_aligned/) and store them under different filenames. The replay uses the calibration in UW's [depth conversion code](https://rgbd-dataset.cs.washington.edu/software/depthToCloud.m) and the trajectory from the aligned archive. Depth reprojection on an annotated desk patch must pass separately in both witnesses before the program writes scores.
+
+```sh
+python -m room_explorer.uw_carry_control \
+  /path/to/table_small_1_raw.tar /path/to/table_small_1_aligned.tar \
+  examples/uw_table_small_1_control.json /tmp/uw-carry-control.csv
+```
+
+The frozen annotations contain a cereal box, soda can, bowl, and mug independently resting on the same table. Move each object and the table in the replay. This control checks transfer to another sensor and tabletop, and can expose false carries among ordinary neighbors. It has no thin positive stack and does not replace a benchmark where an unrelated object survives the geometry candidate gate. Dataset reference: Kevin Lai, Liefeng Bo, Xiaofeng Ren, and Dieter Fox, *Detection-based Object Labeling in 3D Scenes*, ICRA 2012.
+
 ## Candidate public test data: OCID ARID20
 
 The [TU Wien OCID archive](https://researchdata.tuwien.at/records/pcbjd-4wa12) contains RGB, 16-bit depth, instance masks and organized point clouds, with a tabletop subset that includes stacked objects. Its documented sequential stacking protocol identifies candidate scenes; it does not specify the individual support edges to score. Annotate direct support and near-miss pairs separately before seeing predictions. Do not assume the high and low streams are registered to one another. The documented OCID setup uses two camera heights. The current gap verifier needs one reference view plus at least two separated, aligned witness views of the same static arrangement. Even a complete top/bottom pair would therefore be useful for a single-view geometry baseline but would not qualify for this verifier protocol. The [UOAIS OSD demo sample](https://github.com/gist-ailab/uoais/tree/main/sample_data) ships RGB and disparity examples without the camera registrations required by the verifier. Select a calibrated source with sufficient views before downloading a full archive for gap testing.

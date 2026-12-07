@@ -57,11 +57,12 @@ def chosen_views(pairs, ref):
     return []
 
 
-def observe(points, frame, *, depth_image=None):
+def observe(points, frame, *, depth_image=None, intrinsics=(FX, FY, CX, CY)):
+    fx, fy, cx, cy = intrinsics
     p = (points - frame[2]) @ frame[3]
     z = p[:, 2]
-    u = np.rint(FX * p[:, 0] / np.maximum(z, 1e-6) + CX).astype(int)
-    v = np.rint(FY * p[:, 1] / np.maximum(z, 1e-6) + CY).astype(int)
+    u = np.rint(fx * p[:, 0] / np.maximum(z, 1e-6) + cx).astype(int)
+    v = np.rint(fy * p[:, 1] / np.maximum(z, 1e-6) + cy).astype(int)
     d = depth(frame) if depth_image is None else depth_image
     inside = (u > 0) & (u < d.shape[1] - 1) & (v > 0) & (v < d.shape[0] - 1) & (z > 0)
     u, v = np.clip(u, 1, d.shape[1] - 2), np.clip(v, 1, d.shape[0] - 2)

@@ -21,16 +21,17 @@ def interface_sites(child_xy, parent_box, contact_height, *, pitch_m=.010, minim
     return np.column_stack((centers, np.full(len(centers), contact_height)))
 
 
-def verifier(origin, views):
+def verifier(origin, views, *, depth_loader=rays.depth, intrinsics=(rays.FX, rays.FY, rays.CX, rays.CY)):
     """Return a callback for a fixed set of position-separated witness views."""
-    images = [rays.depth(view) for view in views]
+    images = [depth_loader(view) for view in views]
 
     def assess(child_xy, parent_box, contact_height):
         sites = interface_sites(child_xy, parent_box, contact_height)
         if not len(sites) or not views:
             return PatchEvidence('unknown', 0., 0., 1.)
         residual, clean = map(np.stack, zip(*(
-            rays.observe(sites + origin, view, depth_image=image) for view, image in zip(views, images)
+            rays.observe(sites + origin, view, depth_image=image, intrinsics=intrinsics)
+            for view, image in zip(views, images)
         )))
         return classify_patch(residual, clean)
 
