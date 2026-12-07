@@ -106,6 +106,8 @@ async def main():
     args.out.mkdir(parents=True, exist_ok=True)
     summary.to_csv(args.out / 'vote_tradeoff_rates.csv', index=False)
     details.to_csv(args.out / 'vote_tradeoff_counts.csv', index=False)
+    counts.to_csv(args.out / 'vote_tradeoff_anchor_counts.csv.gz', index=False,
+                  compression={'method': 'gzip', 'mtime': 0})
     print(summary.query('cutoff_mm == 15').to_string(index=False))
     if args.capture:
         import qualia

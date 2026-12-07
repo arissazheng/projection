@@ -63,4 +63,10 @@ python "$W/octomap_bonn_observability.py" "$R/bonn" /tmp/workshop_octomap_probe.
 
 At 15 mm, two of two gave 7.03% boundary surface reference disagreement and 28.69% boundary offset detection; two of four gave 12.76% and 43.98%; three of four gave 6.67% and 30.28%; four of four gave 3.16% and 17.29%. These are equal-capture averages across three TUM recordings and two GraspNet scenes, with sensor directions averaged within each GraspNet scene. The bootstrap resamples anchors jointly across rules within each sensor condition (4,000 draws, fixed seed); its intervals describe anchor-sampling sensitivity conditional on these captures, not performance on new scenes. The paired disagreement interval for three of four versus two of two is −1.31 to +0.49 percentage points. The threshold sweep holds the 15 mm surface-hit veto fixed and uses the same probes across rules. The 15 mm counts must reproduce all four vote policies in `budget_pair_rates.csv` before outputs are saved.
 
-The CSVs ending in `rates`, `counts`, or `audit` next to this guide contain aggregate counts or alignment summaries. HILO scene geometry and Bonn laser projections should be considered independent of one another; this benchmark does not fit one source to the other.
+Independently reproduce the paired transitions, per-capture and leave-one-capture-out comparisons, and all bootstrap intervals from the checked-in count tables (no image downloads):
+
+```sh
+PYTHONPATH=. OPENBLAS_NUM_THREADS=1 python examples/workshop/paper_checks.py --out /tmp/projection-paper-checks
+```
+
+The compressed anchor table contains only treated probe and decision counts for the public TUM and GraspNet conditions. Other CSVs ending in `rates`, `counts`, or `audit` contain aggregate counts or alignment summaries. HILO scene geometry and Bonn laser projections should be considered independent of one another; this benchmark does not fit one source to the other.
