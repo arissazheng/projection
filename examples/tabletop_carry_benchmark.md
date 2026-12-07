@@ -13,6 +13,14 @@ python -m room_explorer.thin_support_pilot \
   /tmp/tum-contact-plane.csv --contact-plane --no-capture
 ```
 
+To compare every move against the archived development run without writing outputs into the repository:
+
+```sh
+python -m room_explorer.reproduce_thin_support /path/to/rgbd_dataset_freiburg1_desk
+```
+
+A CPU rerun matched all archived rows on the original TUM sequence. This is a reproducibility check on development data, not a new held-out experiment. The multi-view sample-filtering variant made the same carry predictions as local depth on those crops; the separate gap-veto verifier still needs a diagnostic hard-negative test.
+
 The CSV gives the expected and predicted sets of carried objects for each move. A missed carry is a label in the expected set but absent from the prediction; an unintended carry is a predicted label absent from the expected set. The accompanying edges JSON records scored candidate relations. The optional `contact_plane` comparator uses a residual-clipped height plane fitted to nearby parent samples in the gravity frame, then ranks eligible parents by the absolute child-to-plane gap. A plane fit needs observed points spread in two directions. It is a local geometry baseline, not an implementation of a published end-to-end system.
 
 ## Confirmation protocol
