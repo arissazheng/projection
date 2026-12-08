@@ -37,6 +37,7 @@ VOXEL = 0.02  # scene units; objects here are about 0.15-0.3 across
 SOLID = 0.2  # object splats at least this opaque define its body
 BASE_SHARE = 12  # percent of the object's height, from the bottom, left alone
 MIN_OPACITY = 0.05
+OUTLINE_CELL = 0.015  # top-down outline grid, scene units
 # Objects reconstructed inside a room are mostly faint splats (90th-percentile opacity 0.14-0.29 in
 # the interactive kitchen) that only look solid against the background they were fitted with.
 # Moved elsewhere they turn see-through. Each object splat's opacity a becomes 1 - (1 - a)^LAYERS,
@@ -90,12 +91,48 @@ def voxel_keys(points: np.ndarray, origin: np.ndarray) -> np.ndarray:
     return (v[:, 0] * 1_000_003 + v[:, 1]) * 1_000_003 + v[:, 2]
 
 
-def leftovers(background: np.ndarray, obj: np.ndarray, up: np.ndarray) -> np.ndarray:
+def erode(mask: np.ndarray, cells: int) -> np.ndarray:
+    return ~dilate(~mask, cells)
+
+
+class Outline:
+    """The object's solid outline seen from above (perpendicular to `up`), on a fine grid."""
+
+    def __init__(self, solid: np.ndarray, up: np.ndarray):
+        self.e1, self.e2 = basis(up)
+        xy = self.flat(solid)
+        self.origin = xy.min(0) - 4 * OUTLINE_CELL
+        self.shape = tuple((np.ceil((xy.max(0) + 4 * OUTLINE_CELL - self.origin) / OUTLINE_CELL)).astype(int) + 1)
+        occupied = np.zeros(self.shape, bool)
+        c = self.cells(solid)
+        occupied[c[:, 0], c[:, 1]] = True
+        self.body = erode(dilate(occupied, 1), 1)  # close small gaps between splats
+        self.core = erode(self.body, 1)
+        self.near = dilate(self.body, 1)
+
+    def flat(self, p: np.ndarray) -> np.ndarray:
+        return np.stack([p @ self.e1, p @ self.e2], 1)
+
+    def cells(self, p: np.ndarray) -> np.ndarray:
+        return np.floor((self.flat(p) - self.origin) / OUTLINE_CELL).astype(int)
+
+    def contains(self, p: np.ndarray, mask: np.ndarray) -> np.ndarray:
+        c = self.cells(p)
+        ok = (c >= 0).all(1) & (c[:, 0] < self.shape[0]) & (c[:, 1] < self.shape[1])
+        c = np.where(ok[:, None], c, 0)
+        return ok & mask[c[:, 0], c[:, 1]]
+
+
+def solid_body(obj: np.ndarray) -> np.ndarray:
+    p = positions(obj)
+    body = p[opacity(obj) > SOLID]
+    return body if len(body) >= 20 else p
+
+
+def leftovers(background: np.ndarray, obj: np.ndarray, up: np.ndarray, outline: Outline) -> np.ndarray:
     """Mask of background splats that belong to the object's body."""
     ob_p, bg_p = positions(obj), positions(background)
-    body = ob_p[opacity(obj) > SOLID]
-    if len(body) < 20:
-        body = ob_p
+    body = solid_body(obj)
     origin = body.min(0) - 4 * VOXEL
     offsets = np.array([(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1, 0, 1)]) * VOXEL
     grown = np.unique(np.concatenate([voxel_keys(body + o, origin) for o in offsets]))
@@ -105,9 +142,22 @@ def leftovers(background: np.ndarray, obj: np.ndarray, up: np.ndarray) -> np.nda
     heights = ob_p @ up
     floor = np.percentile(heights, 1) + BASE_SHARE / 100 * (np.percentile(heights, 99) - np.percentile(heights, 1))
     above = bg_p[candidate] @ up > floor
+    # Touching is not enough: the wall or counter behind an object touches it too. Keep only splats
+    # inside the object's own outline.
+    inside = outline.contains(bg_p[candidate], outline.body)
     mask = np.zeros(len(background), bool)
-    mask[candidate[touching & above]] = True
+    mask[candidate[touching & above & inside]] = True
     return mask
+
+
+def thicken(rows: np.ndarray, outline: Outline) -> np.ndarray:
+    """Boost opacity inside the outline's core; leave the rim as fitted so edges stay soft, not fuzzy."""
+    rows = rows.copy()
+    core = outline.contains(positions(rows), outline.core)
+    a = opacity(rows)[core]
+    a = np.clip(1 - (1 - a) ** LAYERS, 1e-4, 1 - 1e-4)
+    rows['opacity'][core] = np.log(a / (1 - a))  # stored as a logit
+    return rows
 
 
 def main() -> None:
@@ -126,16 +176,20 @@ def main() -> None:
     up = room_up(read_ply(folder / OBJECT_BACKGROUND), originals)
     print(f'room up {np.round(up, 3).tolist()} (the PLY axis is {UP.tolist()}); background {source.name}')
     for entry, obj in zip(entries, originals):
-        moved = leftovers(background, obj, up)
-        rows = np.concatenate([obj, background[moved]]).copy()
-        alpha = 1 - (1 - opacity(rows)) ** LAYERS
-        rows['opacity'] = np.log(alpha / (1 - alpha))  # stored as a logit
+        outline = Outline(solid_body(obj), up)
+        moved = leftovers(background, obj, up, outline)
+        # Faint splats outside the outline are the silhouette halo, fitted to blend the object's edge into
+        # what was behind it. Carried along they show the old background as a fuzzy rim; left in place they
+        # draw a ghost of the object's outline. Drop them; the filled background already covers that spot.
+        halo = (opacity(obj) < SOLID) & ~outline.contains(positions(obj), outline.near)
+        rows = thicken(np.concatenate([obj[~halo], background[moved]]), outline)
         background = background[~moved]
         name = Path(entry.get('ply_original', entry['ply'])).stem + '_clean.ply'
         write_ply(folder / name, rows, comment='Cleaned by room_explorer/clean_objects.py')
         entry['ply_original'] = entry.get('ply_original', entry['ply'])
         entry['ply'], entry['splats'] = name, int(len(rows))
-        print(f"{entry['label']}: {int(moved.sum())} leftover splats moved in ({len(obj)} -> {len(rows)})")
+        print(f"{entry['label']}: {int(moved.sum())} leftovers moved in, {int(halo.sum())} halo splats dropped "
+              f" ({len(obj)} -> {len(rows)})")
     write_ply(folder / OBJECT_BACKGROUND_CLEAN, background, comment=f'{source.name} cleaned by room_explorer/clean_objects.py')
     (folder / 'objects.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
     print(f'background {len(background)} splats -> {folder / OBJECT_BACKGROUND_CLEAN}')
