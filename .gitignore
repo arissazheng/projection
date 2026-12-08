@@ -13,3 +13,4 @@ __pycache__/
 /*.mov
 /*.mp4
 /photos/
+.scratch/
