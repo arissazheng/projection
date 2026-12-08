@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>When More Views Hurt</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cedarville+Cursive&family=Josefin+Sans:ital,wght@0,100..700;1,100..700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Cedarville Cursive', cursive;
+            margin: 20px;
+            background-image: url('media/paper-texture.jpg');
+            background-repeat: repeat;
+        }
+        main {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            font-size: 4rem;
+            margin-bottom: 0.1rem;
+        }
+        .subtitle {
+            text-align: center;
+            font-size: 1.6rem;
+            margin-top: 0;
+        }
+        h2, h3, p, li, a, figcaption, td, th, .authors, .links {
+            font-family: 'Josefin Sans', sans-serif;
+        }
+        h2 {
+            margin-top: 3rem;
+            font-size: 1.8rem;
+        }
+        p, li {
+            font-size: 1.08rem;
+            line-height: 1.55;
+        }
+        .authors, .links {
+            text-align: center;
+            font-size: 1.1rem;
+        }
+        .links a {
+            margin: 0 0.6rem;
+        }
+        .home-link {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+        }
+        .home-link img {
+            width: 160px;
+            height: auto;
+        }
+        figure {
+            margin: 1.2rem 0;
+        }
+        figure img, figure video {
+            width: 100%;
+            height: auto;
+            border-radius: 6px;
+            background: white;
+        }
+        figcaption {
+            font-size: 0.95rem;
+            color: #333;
+            margin-top: 0.4rem;
+        }
+        .pair {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        @media (max-width: 760px) {
+            .pair { grid-template-columns: 1fr; }
+            h1 { font-size: 2.8rem; }
+        }
+        .callout {
+            background: rgba(255, 255, 255, 0.55);
+            border-left: 4px solid #D55E00;
+            padding: 0.6rem 1rem;
+            border-radius: 4px;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.45);
+        }
+        th, td {
+            text-align: left;
+            padding: 0.45rem 0.6rem;
+            border-bottom: 1px solid rgba(0, 0, 0, 0.15);
+            vertical-align: top;
+            font-size: 0.98rem;
+        }
+        ol.timeline li {
+            margin-bottom: 0.5rem;
+        }
+        code {
+            background: rgba(0, 0, 0, 0.06);
+            padding: 0 0.25rem;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <a class="home-link" href="https://arissazheng.github.io/"><img src="media/az-initials.gif" alt="Back to home"></a>
+    <main>
+        <h1>When More Views Hurt</h1>
+        <p class="subtitle">a room you walk through with your hands, and the depth check behind it</p>
+        <p class="authors">Arissa Zheng · Andy Wang · Cheryl Wang · Jimmy Liu</p>
+        <p class="links">
+            <a href="media/when-more-views-hurt.pdf">Paper (PDF)</a>
+            <a href="https://github.com/arissazheng/projection">Code</a>
+        </p>
+
+        <!--
+          Projector demo video goes here. Save the clip as media/demo.mp4 (H.264, 1080p, under ~25 MB)
+          and a still frame as media/demo-poster.jpg, then uncomment:
+        <figure>
+            <video src="media/demo.mp4" poster="media/demo-poster.jpg" controls muted playsinline></video>
+            <figcaption>Walking through a projected kitchen: an open palm looks around, one raised finger walks forward.</figcaption>
+        </figure>
+        -->
+
+        <figure class="pair">
+            <img src="media/room.jpg" alt="A kitchen reconstructed as a Gaussian-splat room, shown in the Room Explorer viewer">
+            <img src="media/segmented.jpg" alt="A second room segmented into movable objects, with a mug selected">
+        </figure>
+        <figure>
+            <figcaption>Left: a kitchen rebuilt from one phone video. Right: another room split into 19 movable objects; the ring marks the mug being moved.</figcaption>
+        </figure>
+
+        <h2>The idea in one paragraph</h2>
+        <p>Film your room with a phone. A few minutes later it appears on a wall-sized projection as a photoreal 3D copy. Stand in front of a webcam: an open palm looks around, one raised finger walks forward, and you can pick objects up and move them. To make moving things feel right, the computer has to know what rests on what. When you move a tray, the mug on it should come along. We expected that letting more cameras weigh in would make that decision safer. At the edges of objects, it made it worse. We worked out why and fixed it.</p>
+
+        <h2>What Room Explorer does</h2>
+        <ul>
+            <li><strong>Capture.</strong> One phone video (or 12–500 photos) goes through COLMAP to recover camera positions, then gsplat trains a Gaussian-splat model of the room.</li>
+            <li><strong>Objects.</strong> SAM 3 finds and tracks objects named by text prompts (mug, laptop, chair, …) across the video. Each splat joins an object only if at least three frames, and at least half the frames that see it, agree.</li>
+            <li><strong>Hands.</strong> MediaPipe tracks the hand in the browser at 20 frames per second. Open palm: look around. Index finger only: walk forward. Anything else: stop. A pose must hold for three frames, which keeps the view from twitching.</li>
+            <li><strong>Projection.</strong> Full-screen mode keeps the webcam inset on screen, so the room can be projected and driven from across the room.</li>
+            <li><strong>Moving things.</strong> Pick an object and drag it across the floor or table. If the room has a support graph, whatever rests on the object comes with it, and uncertain links are shown for review. A hole-fill tool patches the bare spot a moved object leaves.</li>
+        </ul>
+
+        <h2>What already exists, and what's new here</h2>
+        <table>
+            <tr><th>Existing work</th><th>What it does</th><th>What it doesn't do</th></tr>
+            <tr><td><a href="https://github.com/paolotosolini/bellevue-home-materialize">bellevue-home-materialize</a></td><td>Walks through a splat house with webcam hand gestures</td><td>No object segmentation or moving</td></tr>
+            <tr><td><a href="https://github.com/Soorya2201/gaussian-splats-to-3d-scenes">gaussian-splats-to-3d-scenes</a></td><td>Segments a splat room and rearranges it from text or voice</td><td>No gestures; support relations come from a language model, not geometry</td></tr>
+            <tr><td>Gaussian Grouping, SAGA</td><td>Segment and edit objects in splat scenes</td><td>Mouse or text editing, no support reasoning</td></tr>
+            <tr><td>ScanEdit (ICCV 2025), Structured-NeRF (ECCV 2024)</td><td>Keep objects attached to what they sit on when editing scans</td><td>No check of those links with depth evidence</td></tr>
+            <tr><td>COLMAP, Gipuma, ACMM, PMVS; Merrell et al. 2007; OctoMap</td><td>Count how many views agree before trusting a depth or a free-space call</td><td>Not studied for how a fixed vote count behaves as views are added at object edges</td></tr>
+        </table>
+        <p>No single piece of Room Explorer is new. The combination is: hand-gesture navigation of a projected, phone-captured room with object-level moves. The research finding is narrower and, as far as our search found, unreported: if a reliability filter removes the cameras that would veto a "this spot is empty" call but not the ones voting for it, adding cameras makes the call worse.</p>
+
+        <h2>The surprise: more cameras, more mistakes at edges</h2>
+        <p>Phone splats have no real-world depth, so we tested the support check on public depth-camera datasets (TUM RGB-D, GraspNet-1Billion and HILO). The rule: a point is empty if at least two cameras see past it and no camera sees its surface. We placed test points exactly on measured surfaces, where the answer should be "not empty," and counted how often the rule said "empty."</p>
+        <div class="callout">
+            <p>Going from 2 to 4 cameras raised the wrong-"empty" rate at object edges by <strong>5.7 percentage points</strong>. In smooth regions it slightly fell.</p>
+        </div>
+        <figure>
+            <img src="media/fig_transitions.png" alt="Bar and dot charts showing that new free calls at boundaries outnumber cancellations">
+            <figcaption>A: at edges, extra cameras create far more new "empty" calls (orange) than they cancel (blue). B: four cameras (orange diamond) are worse than every possible pair of cameras (gray range) in every capture.</figcaption>
+        </figure>
+
+        <h2>Why it happens</h2>
+        <p>Depth cameras give unreliable readings right at an object's edge, where foreground and background mix. Our rule only trusted a camera's reading if the 3 × 3 pixels around it were smooth. That filter made sense for "I can see past this point" votes. But we had applied the same filter to the vetoes. At edges, 21–23% of camera lookups fail it, including cameras that were looking right at the surface. So each added camera could add a vote, but often could not veto.</p>
+        <p>A simple coin-flip model explains the curve: the chance of collecting two votes grows quickly with the number of cameras, while vetoes only catch up if they are allowed to count. Using the measured per-camera rates, the model predicts a +5.1 point rise from two to four cameras; we measured +5.4.</p>
+
+        <h2>The fix</h2>
+        <p>Let a camera veto whenever <em>any</em> of its 3 × 3 pixels sees the surface within 15 mm. This is an old graphics trick (percentage-closer filtering for shadows), applied only to the veto side.</p>
+        <figure>
+            <img src="media/fig_views.png" alt="Line chart of disagreement versus number of views, and operating-point chart for several vote rules">
+            <figcaption>A: with the original rule (orange), wrong "empty" calls rise and stay high as cameras are added. With the neighborhood veto (blue), they stay flat and end lower at six cameras than at two. B: requiring a majority or all cameras, or subtracting hits from votes, does not fix the original rule as well.</figcaption>
+        </figure>
+        <ul>
+            <li>On three TUM test recordings, the increase from 2 to 4 cameras drops from +5.4 to <strong>+0.6</strong> points, and six cameras end up <strong>0.7 points better</strong> than two.</li>
+            <li>With six cameras and at the same error rate, the fixed rule catches 8–10 points more of the truly empty points than any version of the original rule.</li>
+            <li>Simply requiring more votes as cameras are added does not fix the original rule, and subtracting hits from votes is much worse at edges.</li>
+        </ul>
+
+        <h2>How we got here</h2>
+        <ol class="timeline">
+            <li><strong>Nov 20–21.</strong> Started with a single-photo room viewer with gesture navigation, then switched to a full walkthrough built from many photos or a video, because one photo cannot be walked through.</li>
+            <li><strong>Nov 23–30.</strong> Drove the camera with the hand: palm turning, palm zoom, point-and-peace gliding. Many tuning passes later, we cut it back to two poses (open palm and one finger) that are easy to remember.</li>
+            <li><strong>Dec 3.</strong> Added SAM 3 object segmentation, draggable objects, and hole filling for the gap a moved object leaves.</li>
+            <li><strong>Dec 6–7.</strong> Tried to make carrying work: contact-plane fitting, gap vetoes, and multi-view filtering on tabletop datasets. Phone video gives no real-world scale or measured depth, so we moved the support check onto depth-camera data.</li>
+            <li><strong>Dec 7.</strong> Expected more views to help the gap veto. They hurt at edges. We audited every pair of cameras, vote counts, cutoffs and reference depths to make sure the effect was real.</li>
+            <li><strong>Dec 8.</strong> Found that our own smoothness filter was silencing vetoes, fixed it with a neighborhood veto, extended the test to six cameras, and compared it against scaled and signed vote counts.</li>
+        </ol>
+        <p>We used AI coding and review agents throughout, for code, ablations, peer-style reviews of drafts, and a literature search for prior work. Every number on this page is computed from data and scripts in the repository.</p>
+
+        <h2>Limits</h2>
+        <ul>
+            <li>"Wrong" means disagreeing with the depth camera's own surface reading, which can itself be wrong at edges. With a stricter reference that only keeps points two other cameras agree on, the effect vanishes, but that keeps only 2–11% of edge points.</li>
+            <li>The fix was designed after seeing the test results, was checked only on TUM, and on the development recording it halves the problem instead of removing it.</li>
+            <li>The rooms you can walk through come from phone video, not depth cameras, so the support check has not yet been run inside Room Explorer itself. We have not yet measured gesture accuracy with users.</li>
+        </ul>
+
+        <h2>Code and data</h2>
+        <p>Everything is in <a href="https://github.com/arissazheng/projection">arissazheng/projection</a>. The app is in <code>web/</code> and <code>room_explorer/</code>. The experiments are in <code>examples/workshop/</code>, including <code>veto_gate_ablation.py</code> and <code>quorum_scaling.py</code>, which rebuild every figure from per-anchor counts.</p>
+    </main>
+</body>
+</html>

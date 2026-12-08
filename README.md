@@ -68,6 +68,27 @@ Moving an object can expose gaps or fragments. The offline hole-fill tool can pa
   examples/jimmy_segmentation_test/objects/object_08_mug.ply /tmp/jimmy-patched.ply
 ```
 
+## Final project write-up
+
+| Path | Contents |
+| --- | --- |
+| `paper/` | The 4-page paper "When More Views Hurt" (`free-space-voting.typ`, built PDF and figures) |
+| `docs/` | Project web page with the story, figures, timeline and paper PDF |
+| `research/` | Prior-work search and positioning report, research notes, and the course scope check |
+| `examples/workshop/` | Experiments behind every number in the paper |
+
+Preview the web page locally from the repository root, then open http://localhost:8000/:
+
+```bash
+python3 -m http.server 8000 -d docs
+```
+
+Rebuild the paper:
+
+```bash
+python paper/make_figures.py && python -c "import typst; typst.compile('paper/free-space-voting.typ', output='paper/free-space-voting.pdf')"
+```
+
 ## Repository layout
 
 | Path | Contents |
