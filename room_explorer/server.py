@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
 
 from .reconstruction import DEFAULT_STEPS, REPO, TOOLS, WORKSPACE, input_kind, reconstruct
-from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_FILLED, write_viewer_settings
+from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_CLEAN, OBJECT_BACKGROUND_FILLED, write_viewer_settings
 
 
 JOBS = WORKSPACE / 'scenes'
@@ -104,8 +104,9 @@ def import_scene(source: Path) -> str:
             names = [entry['ply'] for entry in entries]
         except (KeyError, TypeError) as error:
             raise ValueError('objects.json must list the PLY file for each object.') from error
-        if (objects / OBJECT_BACKGROUND_FILLED).exists():
-            names.append(OBJECT_BACKGROUND_FILLED)
+        for extra in (OBJECT_BACKGROUND_FILLED, OBJECT_BACKGROUND_CLEAN):
+            if (objects / extra).exists():
+                names.append(extra)
         for name in [OBJECT_BACKGROUND, *names]:
             if not isinstance(name, str) or Path(name).name != name or not name.endswith('.ply'):
                 raise ValueError('Object filenames must be PLY files inside the objects folder.')
@@ -283,9 +284,13 @@ def create_app(steps: int) -> Flask:
         if filename != 'objects.json' and not filename.endswith('.ply'):
             abort(404)
         objects = room_result(scene_id) / 'objects'
-        # Prefer the hole-filled background (room_explorer.fill_holes) when it has been made.
-        if filename == OBJECT_BACKGROUND and is_ply(objects / OBJECT_BACKGROUND_FILLED):
-            filename = OBJECT_BACKGROUND_FILLED
+        # Prefer the cleaned background (room_explorer.clean_objects), then the hole-filled one
+        # (room_explorer.fill_holes), when they have been made.
+        if filename == OBJECT_BACKGROUND:
+            for better in (OBJECT_BACKGROUND_CLEAN, OBJECT_BACKGROUND_FILLED):
+                if is_ply(objects / better):
+                    filename = better
+                    break
         return send_from_directory(objects, filename)
 
     @app.get('/splat-viewer/<path:filename>')

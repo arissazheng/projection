@@ -33,6 +33,8 @@ To stay on the latest version of your branch without pulling by hand, start the 
 2. Click **Import capture**, choose one video or 12–500 overlapping photos, and click **Build walkthrough**.
 3. Leave the server running during reconstruction. When the build finishes, open the room from the scene menu.
 
+Moved objects can leave a partial copy behind (splats segmentation missed) and look see-through (rooms fit objects with faint splats). `python -m room_explorer.clean_objects <room>/objects` moves the missed splats into each object, thickens object opacity, and writes `*_clean.ply` files that the server prefers; the originals are kept. Andy's Kitchen · Interactive ships cleaned.
+
 Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--steps 2000` for a quicker build or `--steps 10000` for a longer training run. Sparse coverage can smear as you explore, and the camera can pass through surfaces.
 
 ## Segmentation and object movement
