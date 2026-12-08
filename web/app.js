@@ -1,5 +1,6 @@
 import { startGestures } from './gesture-controls.js';
 import { attachObjects } from './movable-objects.js';
+import { startRecording } from './session-recorder.js';
 
 const sceneSelect = document.querySelector('#scene-select');
 const buildList = document.querySelector('#builds');
@@ -14,6 +15,10 @@ const fullscreenButton = document.querySelector('#fullscreen-button');
 const cameraInset = document.querySelector('#camera-inset');
 const gestureVideo = document.querySelector('#gesture-video');
 const gestureStatus = document.querySelector('#gesture-status');
+const gestureHelp = document.querySelector('#gesture-help');
+const handModeButton = document.querySelector('#hand-mode-button');
+const handCursor = document.querySelector('#hand-cursor');
+const recordButton = document.querySelector('#record-button');
 const importDialog = document.querySelector('#import-dialog');
 const importForm = document.querySelector('#import-form');
 const buildButton = document.querySelector('#build-button');
@@ -30,19 +35,48 @@ let currentScene = null;
 let viewer;
 let gestureSession;
 let sceneSession;
+let objectHands = null;
+let handMode = 'walk';
+let recording = null;
+
+const HELP = {
+  walk: 'Open palm to look <span>·</span> Index finger to move',
+  move: 'Point to aim <span>·</span> Pinch to pick up <span>·</span> Open fingers to drop <span>·</span> Open palm to look',
+};
+
+function logEvent(type, data) {
+  recording?.log(type, data);
+}
+
+function setHandMode(mode) {
+  handMode = mode;
+  handModeButton.setAttribute('aria-pressed', String(mode === 'move'));
+  gestureHelp.innerHTML = HELP[mode];
+  logEvent('hand-mode', { mode });
+}
+
+function updateHandModeButton() {
+  handModeButton.hidden = !(gestureSession && objectHands);
+  if (handModeButton.hidden && handMode === 'move') setHandMode('walk');
+}
 
 function stopGestures(notice = '') {
+  if (gestureSession) logEvent('gestures', { enabled: false });
   gestureSession?.abort();
   gestureSession = undefined;
   gestureButton.textContent = 'Enable gestures';
   gestureButton.setAttribute('aria-expanded', 'false');
   cameraInset.hidden = true;
+  handCursor.hidden = true;
   viewerNotice.textContent = notice;
+  updateHandModeButton();
 }
 
 function showScene(scene) {
   currentScene = scene;
+  objectHands = null;
   stopGestures();
+  logEvent('scene', { scene: scene?.title ?? null });
   sceneSession?.abort();
   viewer?.destroy();
   viewer = undefined;
@@ -114,10 +148,14 @@ async function showObjects(handle, url, signal) {
   const loadingMessage = 'Loading movable objects…';
   viewerNotice.textContent = loadingMessage;
   try {
-    await attachObjects(handle, url, signal, (selected) => {
+    const hands = await attachObjects(handle, url, signal, (selected) => {
       if (selected) stopGestures();
       gestureButton.disabled = selected;
     });
+    if (!signal.aborted && hands) {
+      objectHands = hands;
+      updateHandModeButton();
+    }
     if (!signal.aborted && viewerNotice.textContent === loadingMessage) viewerNotice.textContent = '';
   } catch (error) {
     if (signal.aborted) return;
@@ -244,6 +282,8 @@ gestureButton.addEventListener('click', async () => {
   gestureStatus.textContent = 'Starting camera…';
   cameraInset.hidden = false;
   gestureButton.setAttribute('aria-expanded', 'true');
+  updateHandModeButton();
+  logEvent('gestures', { enabled: true });
   try {
     await startGestures({
       viewer,
@@ -251,9 +291,55 @@ gestureButton.addEventListener('click', async () => {
       status: gestureStatus,
       signal: session.signal,
       onError: stopGestures,
+      hands: { mode: () => handMode, objects: () => objectHands, cursor: handCursor, stage },
+      onSample: (sample) => logEvent('hand', sample),
     });
   } catch (error) {
     if (!session.signal.aborted) stopGestures(error.message);
+  }
+});
+
+handModeButton.addEventListener('click', () => setHandMode(handMode === 'move' ? 'walk' : 'move'));
+
+function recordingStopped(id, error) {
+  recording = null;
+  recordButton.disabled = false;
+  recordButton.textContent = 'Record';
+  recordButton.setAttribute('aria-pressed', 'false');
+  viewerNotice.textContent = error
+    ? `Recording could not be saved: ${error.message}`
+    : `Recording saved to .room-explorer/recordings/${id}`;
+}
+
+recordButton.addEventListener('click', async () => {
+  recordButton.disabled = true;
+  if (recording) {
+    recordButton.textContent = 'Saving…';
+    const active = recording;
+    try {
+      const id = await active.stop();
+      if (id) recordingStopped(id);
+    } catch (error) {
+      recordingStopped(null, error);
+    }
+    return;
+  }
+  try {
+    recording = await startRecording({
+      webcam: () => gestureVideo.srcObject,
+      describe: () => ({ scene: currentScene?.title ?? null, handMode, gestures: Boolean(gestureSession) }),
+      onStop: (id, error) => recording && recordingStopped(id, error),
+    });
+    recordButton.textContent = 'Stop recording';
+    recordButton.setAttribute('aria-pressed', 'true');
+    viewerNotice.textContent = '';
+  } catch (error) {
+    recording = null;
+    viewerNotice.textContent = error.name === 'NotAllowedError'
+      ? 'Recording needs permission to share the screen.'
+      : `Recording could not start: ${error.message}`;
+  } finally {
+    recordButton.disabled = false;
   }
 });
 
@@ -287,5 +373,8 @@ window.addEventListener('keydown', (event) => {
   }
 });
 window.addEventListener('pagehide', () => stopGestures());
+window.addEventListener('beforeunload', (event) => {
+  if (recording) event.preventDefault();
+});
 
 refreshScenes();

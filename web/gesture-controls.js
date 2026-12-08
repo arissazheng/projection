@@ -17,8 +17,23 @@ function cameraControls() {
   return { get, set };
 }
 
-function poseOf(landmarks) {
+const PINCH_START = 0.32;
+const PINCH_HOLD = 0.5;
+const RELEASE_FRAMES = 3;
+const CURSOR_SMOOTHING = 0.45;
+const CURSOR_GAIN = 1.6;
+
+/** Thumb-tip to index-tip distance as a fraction of hand size (wrist to middle knuckle). */
+export function pinchRatio(landmarks) {
+  if (!landmarks) return Infinity;
+  const [wrist, thumb, index, knuckle] = [landmarks[0], landmarks[4], landmarks[8], landmarks[9]];
+  const size = Math.hypot(knuckle.x - wrist.x, knuckle.y - wrist.y);
+  return size > 0 ? Math.hypot(thumb.x - index.x, thumb.y - index.y) / size : Infinity;
+}
+
+export function poseOf(landmarks, pinching = false) {
   if (!landmarks) return null;
+  if (pinchRatio(landmarks) < (pinching ? PINCH_HOLD : PINCH_START)) return 'pinch';
   const wrist = landmarks[0];
   const distance = (i) => Math.hypot(landmarks[i].x - wrist.x, landmarks[i].y - wrist.y);
   const [index, middle, ring, pinky] = FINGERS.map(([joint, tip]) => distance(tip) > 1.15 * distance(joint));
@@ -27,38 +42,126 @@ function poseOf(landmarks) {
   return null;
 }
 
-export function gestureInput(viewer, camera, setStatus) {
+/** Map a mirrored camera point to stage pixels, with gain so the edges are easy to reach. */
+export function cursorPoint(point, width, height) {
+  const scale = (v) => Math.min(1, Math.max(0, (v - 0.5) * CURSOR_GAIN + 0.5));
+  return { x: scale(1 - point.x) * width, y: scale(point.y) * height };
+}
+
+const noHands = { mode: () => 'walk', objects: () => null, cursor: null, stage: null };
+
+export function gestureInput(viewer, camera, setStatus, hands = noHands, onSample = () => {}) {
   let pose = null;
   let stableFrames = 0;
   let palm = null;
   let moving = false;
+  let cursor = null;
+  let held = null;
+  let hovered = null;
+  let releaseFrames = 0;
+
+  function hideCursor() {
+    cursor = null;
+    if (hands.cursor) hands.cursor.hidden = true;
+    hovered = null;
+    hands.objects()?.highlight(null);
+  }
+
+  function release() {
+    if (!held) return;
+    const label = held.label;
+    hands.objects()?.release();
+    onSample({ action: 'release', object: label });
+    held = null;
+    setStatus(`Set down ${label}`);
+  }
 
   function clear() {
+    release();
     pose = null;
     stableFrames = 0;
     palm = null;
+    releaseFrames = 0;
     if (moving) viewer.setMoveInput(0, 0);
     moving = false;
+    hideCursor();
     setStatus('Ready');
   }
 
-  function sample(landmarks) {
-    const detected = poseOf(landmarks);
-    if (detected !== pose) {
-      clear();
-      pose = detected;
-    }
-    if (!pose || ++stableFrames < 3) return;
+  function moveCursor(point, pinched) {
+    const stage = hands.stage;
+    if (!stage || !hands.cursor) return null;
+    const target = cursorPoint(point, stage.clientWidth, stage.clientHeight);
+    cursor = cursor
+      ? { x: cursor.x + (target.x - cursor.x) * CURSOR_SMOOTHING, y: cursor.y + (target.y - cursor.y) * CURSOR_SMOOTHING }
+      : target;
+    hands.cursor.hidden = false;
+    hands.cursor.classList.toggle('pinched', pinched);
+    hands.cursor.style.left = `${cursor.x}px`;
+    hands.cursor.style.top = `${cursor.y}px`;
+    return cursor;
+  }
 
-    if (pose === 'forward') {
-      if (!moving) {
-        viewer.setMoveInput(0, FORWARD_INPUT);
-        moving = true;
-        setStatus('Moving forward');
+  function point(landmarks, pinched) {
+    // While pinching, follow the point between thumb and index tips so the grip does not jump.
+    const tip = pinched
+      ? { x: (landmarks[4].x + landmarks[8].x) / 2, y: (landmarks[4].y + landmarks[8].y) / 2 }
+      : landmarks[8];
+    return moveCursor(tip, pinched);
+  }
+
+  function sampleMove(landmarks, detected) {
+    const objects = hands.objects();
+    if (held) {
+      if (detected === 'pinch') releaseFrames = 0;
+      else if (++releaseFrames >= RELEASE_FRAMES) {
+        release();
+        pose = detected;
+        stableFrames = 0;
+        hideCursor();
+        return;
+      }
+      const at = point(landmarks, true);
+      if (at) objects?.dragTo(at.x, at.y);
+      setStatus(`Holding ${held.label} · open fingers to set down`);
+      return;
+    }
+    if (detected !== pose) {
+      pose = detected;
+      stableFrames = 0;
+      palm = null;
+      if (pose !== 'forward' && pose !== 'pinch') hideCursor();
+    }
+    if (!pose) {
+      setStatus('Ready');
+      return;
+    }
+    if (pose === 'forward' || pose === 'pinch') {
+      const at = point(landmarks, pose === 'pinch');
+      if (!at || !objects) return;
+      if (pose === 'forward') {
+        hovered = objects.nearest(at.x, at.y);
+        objects.highlight(hovered);
+        setStatus(hovered ? `Pointing at ${hovered.label} · pinch to pick up` : 'Pointing · aim at an object');
+        return;
+      }
+      if (++stableFrames < 2) return;
+      const target = hovered ?? objects.nearest(at.x, at.y);
+      if (target && objects.grab(target, at.x, at.y)) {
+        held = target;
+        releaseFrames = 0;
+        onSample({ action: 'grab', object: target.label });
+        setStatus(`Holding ${held.label} · open fingers to set down`);
+      } else {
+        setStatus('Nothing to pick up here');
       }
       return;
     }
+    if (++stableFrames < 3) return;
+    look(landmarks);
+  }
 
+  function look(landmarks) {
     setStatus('Looking around');
     // Match the mirrored preview so moving right looks right.
     const hand = { x: 1 - landmarks[9].x, y: landmarks[9].y };
@@ -71,7 +174,6 @@ export function gestureInput(viewer, camera, setStatus) {
       palm = hand;
       return;
     }
-
     const x = dx * 0.6;
     const y = dy * 0.6;
     palm = { x: palm.x + x, y: palm.y + y };
@@ -81,10 +183,49 @@ export function gestureInput(viewer, camera, setStatus) {
     camera.set(view);
   }
 
+  function sample(landmarks) {
+    const mode = hands.mode();
+    const detected = poseOf(landmarks, Boolean(held));
+    if (mode === 'move' && hands.objects()) {
+      if (moving) {
+        viewer.setMoveInput(0, 0);
+        moving = false;
+      }
+      sampleMove(landmarks, detected);
+    } else {
+      if (held || cursor) {
+        release();
+        hideCursor();
+      }
+      const walkPose = detected === 'pinch' ? null : detected;
+      if (walkPose !== pose) {
+        clear();
+        pose = walkPose;
+      }
+      if (pose && ++stableFrames >= 3) {
+        if (pose === 'forward') {
+          if (!moving) {
+            viewer.setMoveInput(0, FORWARD_INPUT);
+            moving = true;
+            setStatus('Moving forward');
+          }
+        } else {
+          look(landmarks);
+        }
+      }
+    }
+    onSample({
+      mode, pose: detected, pinch: Number.isFinite(pinchRatio(landmarks)) ? +pinchRatio(landmarks).toFixed(3) : null,
+      cursor: cursor ? [Math.round(cursor.x), Math.round(cursor.y)] : null,
+      hovered: hovered?.label ?? null, held: held?.label ?? null,
+      landmarks: landmarks ? landmarks.map(({ x, y, z }) => [+x.toFixed(4), +y.toFixed(4), +z.toFixed(4)]) : null,
+    });
+  }
+
   return { sample, clear };
 }
 
-export async function startGestures({ viewer, video, status, signal, onError }) {
+export async function startGestures({ viewer, video, status, signal, onError, hands, onSample }) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('Open the walkthrough on localhost in a browser with camera access.');
   }
@@ -93,7 +234,7 @@ export async function startGestures({ viewer, video, status, signal, onError }) 
   const setStatus = (text) => {
     if (status.textContent !== text) status.textContent = text;
   };
-  const input = gestureInput(viewer, camera, setStatus);
+  const input = gestureInput(viewer, camera, setStatus, hands, onSample);
   let stream;
   let landmarker;
   let frameId;
