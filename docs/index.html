@@ -207,7 +207,7 @@ footer li { margin-bottom: 6px; }
     <tr><td>COLMAP, Gipuma, ACMM, PMVS; Merrell et al.<sup><a href="#r7">7</a></sup>; OctoMap<sup><a href="#r8">8</a></sup></td><td>Count how many views agree before trusting a depth or free-space call</td><td>Not studied for how a fixed vote count behaves as views are added at object edges</td></tr>
   </table>
   </div>
-  <p>The combination is what's different: hand-gesture navigation of a projected, phone-captured room, with object-level moves. The research finding below is narrower. As far as our search found, it has not been reported before.</p>
+  <p>The combination is what's different: hand-gesture navigation of a projected, phone-captured room, with object-level moves. The research finding below is narrower. We found no earlier report of it, but we read the closest prior paper (Merrell et al.<sup><a href="#r7">7</a></sup>) and most recent arXiv work only in abstract form, so treat that as tentative.</p>
 
   <h2 id="surprise">The surprise: more cameras, more mistakes</h2>
   <p>Carrying a mug with its tray needs a check that the mug really touches the tray. A standard check asks several depth cameras whether the contact point is empty. Phone splats have no real-world depth, so we tested this check on public depth-camera datasets: TUM RGB-D<sup><a href="#r9">9</a></sup>, GraspNet-1Billion<sup><a href="#r10">10</a></sup> and HILO<sup><a href="#r11">11</a></sup>.</p>
@@ -247,6 +247,7 @@ footer li { margin-bottom: 6px; }
     <li>On the three TUM test recordings, the increase from two to four cameras drops from +5.4 to <strong>+0.6</strong> points, and six cameras end <strong>0.7 points below</strong> two.</li>
     <li>With six cameras, at the same error rate, the neighborhood veto finds 8–10 points more of the truly empty test points than any version of the original rule.</li>
     <li>Requiring more votes as cameras are added does not fix the original rule. Subtracting hits from votes, as in Merrell et al.<sup><a href="#r7">7</a></sup>, is much worse at edges (21–27% wrong).</li>
+    <li>The 3 × 3 window is not a lucky setting. Any window from 3 × 3 to 7 × 7, at tolerances from 10 to 25 mm, stops the rise. Bigger windows trade detection for fewer errors. A single-pixel veto needs a loose 25 mm tolerance to do the same.</li>
   </ul>
 
   <h2 id="process">How we got here</h2>

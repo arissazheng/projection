@@ -40,7 +40,7 @@ Phone-video splats have no metric depth, so we studied that check on RGB-D bench
 = Related work
 *What already exists.* Free-space reasoning over depth maps is long established. Curless and Levoy separate unseen from empty space [1]. Merrell et al. score a depth hypothesis by the views that occlude it minus its free-space violations [3], and V-FUSE feeds the same cues to a learned fuser [4]. MVS fusion keeps a point when a fixed number of views agree: two in COLMAP [9], Gipuma [11] and ACMM [12], three in PMVS [14]. Occupancy maps weight hits above misses [2]. In detection theory, the false-alarm rate of a fixed k-of-n rule grows with n [15]. Neighborhood depth tests with tolerance are standard in shadow mapping [13], and depth-edge returns are often discarded as mixed or flying pixels [10, 16]. Support relations have been inferred from RGB-D since Silberman et al. [17], including from fused multi-view data [18]. Recent scan and radiance-field editors keep supported objects attached through "on top of" hierarchies [19, 20]. Gaussian-splat editors segment and move objects [21, 22]. Open-source projects already walk through splat houses with MediaPipe hand gestures [24] and rearrange segmented splat rooms from text [25].
 
-*How we differ.* Each part of Room Explorer exists somewhere; we combine bare-webcam gesture navigation of a projected, phone-captured room with object-level segmentation and support-aware moves. None of the editors above verifies a support edge with multi-view depth evidence. On the audit side, we found no prior report that a reliability gate applied to vetoes but not to votes makes a fixed quorum worse as views are added. We could not read every candidate in full, so this is the result of our search, not a certainty.
+*How we differ.* Each part of Room Explorer exists somewhere; we combine bare-webcam gesture navigation of a projected, phone-captured room with object-level segmentation and support-aware moves. None of the editors above verifies a support edge with multi-view depth evidence. On the audit side, we found no prior report that a reliability gate applied to vetoes but not to votes makes a fixed quorum worse as views are added. Our search covered papers, code and project pages, but we read Merrell et al. [3] and most recent arXiv work only in abstract form and did not inspect the edge handling of KinectFusion-style systems, so this absence is tentative.
 
 = Room Explorer
 
@@ -72,7 +72,7 @@ Going from 2-of-2 to 2-of-4 raised boundary disagreement by +5.73 pp (4.68 to 7.
   caption: [*Adding up to six views on the three TUM evaluation recordings.* A: boundary disagreement with the quorum fixed at two. Dashed: an independent-witness model using each policy's per-witness vote and veto rates. Dotted: the development recording. B: boundary operating points as $n$ grows from 2 to 6 (large marker: $n = 6$) for fixed, majority ($q = ceil(n slash 2)$) and unanimous quorums, and for a signed count without a hard veto.],
 ) <fig:views>
 
-The selector provides six witnesses per anchor, so we extended the TUM audit from four to six views. With the original rule, disagreement rose from 6.93% at $n = 2$ to 12.31% at $n = 4$ and stayed there (12.26% at $n = 6$; +5.33 pp, 4.20 to 6.53). A model that treats witnesses as independent explains the shape. If each witness vetoes with probability $h$ and otherwise votes free with probability $v$, then $P("free") = (1-h)^n P("Bin"(n, v) >= 2)$. The binomial tail grows with $n$, and the veto term shrinks it only as fast as $h$ allows. The gate lowers $h$ at edges, so votes win. With measured rates the model predicts a rise of +5.09 pp from two to four views against +5.39 pp observed. It underestimates the level by about 2.6 pp, as expected when witnesses share edges and errors. Letting any valid center return veto helps partially (+2.39 pp at six views). Letting any return in the 3 × 3 lookup within ±15 mm veto turns the curve over: +0.64 pp at four views (−0.23 to +1.64) and −0.72 pp at six (−1.49 to +0.13), while detection still rises by 5.00 pp (3.42 to 6.60).
+The selector provides six witnesses per anchor, so we extended the TUM audit from four to six views. With the original rule, disagreement rose from 6.93% at $n = 2$ to 12.31% at $n = 4$ and stayed there (12.26% at $n = 6$; +5.33 pp, 4.20 to 6.53). A model that treats witnesses as independent explains the shape. If each witness vetoes with probability $h$ and otherwise votes free with probability $v$, then $P("free") = (1-h)^n P("Bin"(n, v) >= 2)$. The binomial tail grows with $n$, and the veto term shrinks it only as fast as $h$ allows. The gate lowers $h$ at edges, so votes win. With measured rates the model predicts a rise of +5.09 pp from two to four views against +5.39 pp observed. It underestimates the level by about 2.6 pp, as expected when witnesses share edges and errors. Letting any valid center return veto helps partially (+2.39 pp at six views). Letting any return in the 3 × 3 lookup within ±15 mm veto turns the curve over: +0.64 pp at four views (−0.23 to +1.64) and −0.72 pp at six (−1.49 to +0.13), while detection still rises by 5.00 pp (3.42 to 6.60). The 3 × 3 window is not a tuned peak: every window from 3 × 3 to 7 × 7 stopped the growth at every tolerance from 10 to 25 mm (one exception: 3 × 3 at 10 mm, +1.81 pp at four views), while a 1 × 1 window needed 25 mm (Appendix D).
 
 == Comparing fixes
 Scaling the quorum does not fix the original rule. A majority quorum with the gated veto still disagrees more at six views (8.15%) than 2-of-2 (6.93%); unanimity is safe but gives up most detection (1.07% disagreement, 13.01% detection at $n = 6$). A Merrell-style signed count [3], free if votes minus surface hits is at least one, is the worst at edges: 20.71% disagreement at two views and 27.24% at six. A hard veto matters at edges because one witness seeing the surface should outweigh several that see past it. To compare policies at matched risk, we took each neighborhood-veto policy and found the best detection of any original-veto policy (all quorums, budgets two to six, and cutoffs 15–60 mm) at no higher disagreement. With six views, the neighborhood veto with $q = 2$ gained 8.2 pp of boundary detection and 9.3 pp in interiors; with a majority quorum it gained 10.2 and 16.3 pp. It does not help at two views (−0.1 pp at boundaries).
@@ -180,3 +180,24 @@ HILO [7] supplies separately scanned object meshes with fitted poses. At one ele
   ),
   caption: [Same-camera HILO comparison: 2-of-4 minus 2-of-2 in reference disagreement.],
 ) <tab:hilo>
+
+#heading(numbering: none)[Appendix D. Veto window and tolerance]
+We varied only the veto: any valid witness pixel in a $k times k$ window within $plus.minus$tol of the probe depth cancels the free call, with free votes and $q = 2$ unchanged. On the TUM evaluation recordings, spatial support rather than depth tolerance removes the growth (Table 4). A larger window or tolerance lowers both disagreement and detection along one frontier: at six views, 5 × 5 at 10 mm gives 31.6% boundary and 63.1% interior detection at 2.81% and 0.57% disagreement, against 34.1%, 60.4%, 3.87% and 0.63% for 3 × 3 at 15 mm. We kept 3 × 3 because the free vote already reads that neighborhood. On the development recording every window shrinks the rise but none removes it (3 × 3 at 15 mm: 4.81%, 8.57%, 8.26% at two, four and six views).
+
+#figure(
+  table(columns: (auto, auto, 1fr, 1fr), align: (left, left, right, right),
+    rule,
+    [*Window*], [*Tol (mm)*], [*$n = 4$ (pp)*], [*$n = 6$ (pp)*], table.hline(stroke: 0.4pt),
+    [1 × 1], [10], [+6.71 (5.51, 8.04)], [+6.83 (5.66, 8.14)],
+    [1 × 1], [15], [+3.48 (2.41, 4.69)], [+2.39 (1.40, 3.48)],
+    [1 × 1], [25], [+1.42 (0.56, 2.45)], [+0.45 (−0.33, 1.30)],
+    [3 × 3], [10], [+1.81 (0.85, 2.90)], [+0.51 (−0.34, 1.42)],
+    [3 × 3], [15], [+0.64 (−0.25, 1.65)], [−0.72 (−1.50, 0.11)],
+    [3 × 3], [25], [+0.03 (−0.67, 0.90)], [−0.92 (−1.54, −0.24)],
+    [5 × 5], [10], [+0.37 (−0.40, 1.34)], [−0.67 (−1.35, 0.06)],
+    [5 × 5], [15], [−0.02 (−0.72, 0.87)], [−0.95 (−1.63, −0.29)],
+    [7 × 7], [15], [−0.01 (−0.58, 0.69)], [−0.66 (−1.23, −0.15)],
+    rule,
+  ),
+  caption: [Veto window ablation on the three TUM evaluation recordings: change in boundary disagreement from $n = 2$, with paired 95% intervals.],
+) <tab:window>
