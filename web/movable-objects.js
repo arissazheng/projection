@@ -288,7 +288,6 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   // instead of floating where the old, baked-in shadow no longer is.
   const shadowLayer = document.createElementNS(SVG, 'svg');
   shadowLayer.setAttribute('class', 'contact-shadows');
-  shadowLayer.innerHTML = '<defs><filter id="shadow-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs>';
   highlights.before(shadowLayer);
   const shadowPoint = new corner.constructor();
   function updateShadow(item) {
@@ -297,8 +296,9 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     const moved = spot && item.entity.getPosition().distance(new corner.constructor(0, 0, 0)) > 0.01;
     if (!moved) { if (shadow) shadow.setAttribute('visibility', 'hidden'); return; }
     if (!shadow) {
-      shadow = document.createElementNS(SVG, 'polygon');
-      shadow.setAttribute('filter', 'url(#shadow-blur)');
+      // Six nested polygons fake a soft edge; an SVG blur filter rendered nothing in Chrome.
+      shadow = document.createElementNS(SVG, 'g');
+      for (let k = 0; k < 6; k++) shadow.append(document.createElementNS(SVG, 'polygon'));
       shadowLayer.append(shadow);
       item.shadow = shadow;
     }
@@ -313,9 +313,14 @@ export async function attachObjects(viewer, url, signal, onSelection) {
       const depth = (shadowPoint.x - eye.x) * forward.x + (shadowPoint.y - eye.y) * forward.y + (shadowPoint.z - eye.z) * forward.z;
       if (depth <= camera.nearClip) { shadow.setAttribute('visibility', 'hidden'); return; }
       const screen = camera.worldToScreen(shadowPoint);
-      ring.push(`${screen.x},${screen.y}`);
+      ring.push([screen.x, screen.y]);
     }
-    shadow.setAttribute('points', ring.join(' '));
+    const cx = ring.reduce((sum, point) => sum + point[0], 0) / ring.length;
+    const cy = ring.reduce((sum, point) => sum + point[1], 0) / ring.length;
+    [1, 0.9, 0.8, 0.7, 0.6, 0.5].forEach((scale, k) => {
+      shadow.children[k].setAttribute('points',
+        ring.map(([x, y]) => `${cx + (x - cx) * scale},${cy + (y - cy) * scale}`).join(' '));
+    });
     shadow.setAttribute('visibility', 'visible');
   }
 

@@ -302,4 +302,4 @@ input::file-selector-button {
 
 /* Soft shadow under moved objects (drawn beneath the highlight outlines). */
 .contact-shadows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.contact-shadows polygon { fill: rgba(12, 9, 6, 0.55); }
+.contact-shadows polygon { fill: rgba(12, 9, 6, 0.16); }
