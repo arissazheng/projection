@@ -16,7 +16,7 @@
   #text(size: 16pt, weight: "bold")[Free-Space Voting at RGB-D Depth Boundaries] \
   #text(size: 11.5pt)[An Audit of View Budgets, Vote Thresholds and Veto Gates] \
   #v(2pt)
-  #text(size: 10pt)[Anonymous submission]
+  #text(size: 10pt)[Arissa Zheng, Andy Wang, Cheryl Wang, Jimmy Liu]
 ]
 
 #block(inset: (x: 0.35in))[
