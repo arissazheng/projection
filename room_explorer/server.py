@@ -154,6 +154,16 @@ def create_app(steps: int) -> Flask:
     app.config.update(MAX_CONTENT_LENGTH=1024**3, TRUSTED_HOSTS=['localhost', '127.0.0.1'])
     worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='room-reconstruction')
     active: set[str] = set()
+    # Jobs still marked as running belong to an earlier server process that was stopped. Record them
+    # as failed on disk, so nothing (follow-branch.sh included) mistakes them for live imports.
+    for path in JOBS.glob('*/status.json'):
+        try:
+            status = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if status.get('state') in ACTIVE_STATES:
+            status.update(state='failed', message='Processing was interrupted. Import the capture again.')
+            write_status(path.parent, status)
 
     @app.after_request
     def revalidate_app_code(response):
