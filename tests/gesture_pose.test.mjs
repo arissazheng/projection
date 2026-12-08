@@ -127,3 +127,22 @@ test('pinching on empty space does not grab', () => {
   assert.ok(!calls.some(([k]) => k === 'grab'));
   assert.match(statuses.at(-1), /Nothing to pick up/);
 });
+
+test('curling into a pinch keeps the object that was pointed at', () => {
+  const { input, calls } = setup();
+  for (let i = 0; i < 3; i++) input.sample(hand({ index: true }));
+  assert.ok(calls.some(([k, v]) => k === 'highlight' && v === 'mug 9'));
+  // The index finger bends on the way to the thumb: no pose for two frames, and the tip drifts off the object.
+  input.sample(hand({ at: [0.15, 0.1] }));
+  input.sample(hand({ at: [0.2, 0.1] }));
+  for (let i = 0; i < 2; i++) input.sample(hand({ index: true, pinch: true, at: [0.2, 0.1] }));
+  assert.ok(calls.some(([k, v]) => k === 'grab' && v === 'mug 9'));
+});
+
+test('a pinch that starts off target is retried while it is held', () => {
+  const { input, calls } = setup();
+  for (let i = 0; i < 3; i++) input.sample(hand({ index: true, pinch: true, at: [0.3, 0] }));
+  assert.ok(!calls.some(([k]) => k === 'grab'));
+  for (let i = 0; i < 4; i++) input.sample(hand({ index: true, pinch: true }));
+  assert.ok(calls.some(([k]) => k === 'grab'));
+});

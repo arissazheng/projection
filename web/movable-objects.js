@@ -9,6 +9,9 @@ function loadAsset(app, url) {
   });
 }
 
+// Screen-vertical hand motion covers less ground than horizontal motion; scale it up for depth.
+const HAND_DEPTH_GAIN = 2;
+
 export async function attachObjects(viewer, url, signal, onSelection) {
   const { app } = viewer;
   const select = document.querySelector('#object-select');
@@ -210,9 +213,22 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     highlight,
     grab(item, x, y) {
       if (drag || handDrag) return false;
-      const point = planePoint(item, x, y);
-      if (!point) return false;
-      handDrag = beginDrag(item, point, new Set());
+      // Hand drags move in the camera's ground frame: left/right slides sideways, up/down pushes away or
+      // pulls closer. Unlike the mouse's floor-plane projection, this never stalls when the hand rises above
+      // the horizon.
+      const flat = (v) => {
+        const length = Math.hypot(v.x, v.z);
+        return length > 1e-6 ? [v.x / length, v.z / length] : null;
+      };
+      const right = flat(cameraEntity.right);
+      const forward = flat(cameraEntity.forward);
+      if (!right || !forward) return false;
+      const origin = cameraEntity.getPosition();
+      const position = item.entity.getPosition();
+      const range = Math.max(0.3, Math.hypot(position.x + item.center[0] - origin.x,
+        position.y + item.center[1] - origin.y, position.z + item.center[2] - origin.z));
+      const focal = stage.clientHeight / (2 * Math.tan((camera.fov * Math.PI) / 360));
+      handDrag = { ...beginDrag(item, [0, 0], new Set()), start: [x, y], right, forward, scale: range / focal };
       highlighted = null;
       highlight(item);
       handTarget?.classList.add('held');
@@ -220,8 +236,10 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     },
     dragTo(x, y) {
       if (!handDrag) return;
-      const point = planePoint(handDrag.item, x, y);
-      if (point) moveDrag(handDrag, point);
+      const { start, right, forward, scale } = handDrag;
+      const side = (x - start[0]) * scale;
+      const depth = -(y - start[1]) * scale * HAND_DEPTH_GAIN;
+      moveDrag(handDrag, [right[0] * side + forward[0] * depth, right[1] * side + forward[1] * depth]);
     },
     release() {
       if (!handDrag) return;

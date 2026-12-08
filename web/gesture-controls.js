@@ -20,6 +20,10 @@ function cameraControls() {
 const PINCH_START = 0.32;
 const PINCH_HOLD = 0.5;
 const RELEASE_FRAMES = 3;
+// Frames a pointed-at object stays selected while the hand changes shape (curling into a pinch).
+const HOVER_GRACE_FRAMES = 10;
+// Frames of a held pinch during which a grab is retried.
+const GRAB_WINDOW_FRAMES = 12;
 const CURSOR_SMOOTHING = 0.45;
 const CURSOR_GAIN = 1.6;
 
@@ -69,8 +73,10 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
   let cursor = null;
   let held = null;
   let hovered = null;
-  let grabTried = false;
+  let grabFrames = 0;
   let releaseFrames = 0;
+  let hoverAge = Infinity;
+  let lastHovered = null;
 
   function emptyMessage() {
     return EMPTY[hands.emptyReason?.()] ?? EMPTY.none;
@@ -80,6 +86,8 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
     cursor = null;
     if (hands.cursor) hands.cursor.hidden = true;
     hovered = null;
+    lastHovered = null;
+    hoverAge = Infinity;
     hands.objects()?.highlight(null);
   }
 
@@ -103,7 +111,7 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
     stableFrames = 0;
     palm = null;
     releaseFrames = 0;
-    grabTried = false;
+    grabFrames = 0;
     stopWalking();
     hideCursor();
     setStatus('Ready');
@@ -124,11 +132,8 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
   }
 
   function aim(landmarks, pinched) {
-    // While pinching, follow the point between thumb and index tips so the grip does not jump.
-    const tip = pinched
-      ? { x: (landmarks[4].x + landmarks[8].x) / 2, y: (landmarks[4].y + landmarks[8].y) / 2 }
-      : landmarks[8];
-    return moveCursor(tip, pinched);
+    // Always follow the index tip: switching to the thumb-index midpoint on pinch made the cursor jump off targets.
+    return moveCursor(landmarks[8], pinched);
   }
 
   function carry(landmarks, detected) {
@@ -137,7 +142,7 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
       release();
       pose = detected;
       stableFrames = 0;
-      grabTried = false;
+      grabFrames = 0;
       if (pose !== 'point') hideCursor();
       return;
     }
@@ -149,7 +154,11 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
   function pointAt(at) {
     const objects = hands.objects();
     hovered = at && objects ? objects.nearest(at.x, at.y) : null;
-    objects?.highlight(hovered);
+    if (hovered) {
+      lastHovered = hovered;
+      hoverAge = 0;
+    }
+    objects?.highlight(hovered ?? (hoverAge <= HOVER_GRACE_FRAMES ? lastHovered : null));
     if (hovered) setStatus(`Pointing at ${hovered.label} · pinch to pick up`);
     else if (objects) setStatus('Pointing · aim at an object');
     else setStatus(`Pointing · ${emptyMessage()}`);
@@ -157,15 +166,22 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
 
   function tryGrab(at) {
     const objects = hands.objects();
-    grabTried = true;
-    const target = at && objects ? (hovered ?? objects.nearest(at.x, at.y)) : null;
-    if (target && objects.grab(target, at.x, at.y)) {
+    if (!objects) {
+      setStatus(emptyMessage());
+      return;
+    }
+    // Prefer what the user was just pointing at, even if curling into the pinch moved the cursor.
+    const recent = hoverAge <= HOVER_GRACE_FRAMES ? lastHovered : null;
+    const target = at ? (objects.nearest(at.x, at.y) ?? recent) : recent;
+    const ok = Boolean(target && objects.grab(target, at?.x ?? 0, at?.y ?? 0));
+    onSample({ action: 'grab-attempt', object: target?.label ?? null, ok, frame: grabFrames });
+    if (ok) {
       held = target;
       releaseFrames = 0;
       onSample({ action: 'grab', object: target.label });
       setStatus(`Holding ${held.label} · open fingers to set down`);
     } else {
-      setStatus(objects ? 'Nothing to pick up here · point at an object first' : emptyMessage());
+      setStatus(target ? `Could not pick up ${target.label}` : 'Nothing to pick up here · point at an object first');
     }
   }
 
@@ -200,16 +216,23 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
         pose = detected;
         stableFrames = 0;
         palm = null;
-        grabTried = false;
+        grabFrames = 0;
         if (pose !== 'walk') stopWalking();
-        if (pose !== 'point' && pose !== 'pinch') hideCursor();
+        if (pose === 'look' || pose === 'walk') hideCursor();
       }
       stableFrames += 1;
+      hoverAge += 1;
       if (pose === 'point') {
         pointAt(aim(landmarks, false));
       } else if (pose === 'pinch') {
         const at = aim(landmarks, true);
-        if (stableFrames >= 2 && !grabTried) tryGrab(at);
+        if (stableFrames >= 2 && grabFrames < GRAB_WINDOW_FRAMES) {
+          grabFrames += 1;
+          tryGrab(at);
+        }
+      } else if (pose === null && cursor && hoverAge <= HOVER_GRACE_FRAMES) {
+        // Hand is changing shape (often curling into a pinch): keep the cursor and the selection.
+        aim(landmarks, false);
       } else if (pose === 'walk') {
         if (stableFrames >= 3 && !walking) {
           viewer.setMoveInput(0, FORWARD_INPUT);
@@ -219,6 +242,7 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
       } else if (pose === 'look') {
         if (stableFrames >= 3) look(landmarks);
       } else {
+        if (cursor) hideCursor();
         setStatus('Ready');
       }
     }
