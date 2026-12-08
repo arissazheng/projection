@@ -23,12 +23,12 @@ function hand({ index = false, middle = false, ring = false, pinky = false, pinc
   return p;
 }
 
-test('poses: open palm, pointing, two fingers, pinch, fist', () => {
-  assert.equal(poseOf(hand({ index: true, middle: true, ring: true, pinky: true })), 'look');
+test('poses: open hand and index finger aim, two fingers walk, fist looks, pinch', () => {
+  assert.equal(poseOf(hand({ index: true, middle: true, ring: true, pinky: true })), 'point');
+  assert.equal(poseOf(hand()), 'look');
   assert.equal(poseOf(hand({ index: true })), 'point');
   assert.equal(poseOf(hand({ index: true, middle: true })), 'walk');
   assert.equal(poseOf(hand({ index: true, pinch: true })), 'pinch');
-  assert.equal(poseOf(hand()), null);
   assert.equal(poseOf(null), null);
 });
 
@@ -105,7 +105,7 @@ test('two fingers walk forward and stop when the pose changes', () => {
   const viewer = { setMoveInput: (...args) => calls.push(args) };
   const camera = { get: () => ({ angles: [0, 0] }), set: () => {} };
   const input = gestureInput(viewer, camera, () => {});
-  for (let i = 0; i < 3; i++) input.sample(hand({ index: true, middle: true }));
+  for (let i = 0; i < 5; i++) input.sample(hand({ index: true, middle: true }));
   assert.deepEqual(calls.at(-1), [0, 0.24]);
   input.sample(hand({ index: true }));
   assert.deepEqual(calls.at(-1), [0, 0]);
@@ -133,8 +133,13 @@ test('curling into a pinch keeps the object that was pointed at', () => {
   for (let i = 0; i < 3; i++) input.sample(hand({ index: true }));
   assert.ok(calls.some(([k, v]) => k === 'highlight' && v === 'mug 9'));
   // The index finger bends on the way to the thumb: no pose for two frames, and the tip drifts off the object.
-  input.sample(hand({ at: [0.15, 0.1] }));
-  input.sample(hand({ at: [0.2, 0.1] }));
+  const bending = (at) => {
+    const p = hand({ at });
+    p[8] = { x: p[8].x, y: 0.54 + at[1], z: 0 }; // index half bent: neither pointing nor a fist
+    return p;
+  };
+  input.sample(bending([0.15, 0.1]));
+  input.sample(bending([0.2, 0.1]));
   for (let i = 0; i < 2; i++) input.sample(hand({ index: true, pinch: true, at: [0.2, 0.1] }));
   assert.ok(calls.some(([k, v]) => k === 'grab' && v === 'mug 9'));
 });

@@ -5,6 +5,10 @@ from pathlib import Path
 
 
 OBJECT_BACKGROUND = 'scene_without_objects.ply'
+# Written by `python -m room_explorer.fill_holes BACKGROUND objects.json OUT`: the
+# background with the floor or tabletop under each object patched. When it sits beside
+# OBJECT_BACKGROUND, the server serves it in that file's place.
+OBJECT_BACKGROUND_FILLED = 'scene_without_objects_filled.ply'
 
 
 def write_viewer_settings(result: Path, camera: dict) -> None:

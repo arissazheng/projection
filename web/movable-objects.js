@@ -220,7 +220,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   // Hand control works in stage pixels, independent of the mouse selection.
   const hands = {
     nearest(x, y) {
-      const radius = Math.max(56, 0.07 * Math.min(stage.clientWidth, stage.clientHeight));
+      const radius = Math.max(80, 0.11 * Math.min(stage.clientWidth, stage.clientHeight));
       let best = null;
       let bestDistance = radius;
       for (const item of items) {

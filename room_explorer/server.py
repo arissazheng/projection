@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
 
 from .reconstruction import DEFAULT_STEPS, REPO, TOOLS, WORKSPACE, input_kind, reconstruct
-from .scene_format import OBJECT_BACKGROUND, write_viewer_settings
+from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_FILLED, write_viewer_settings
 
 
 JOBS = WORKSPACE / 'scenes'
@@ -28,6 +28,7 @@ EXAMPLES = REPO / 'examples'
 BUNDLED_ROOMS = {
     '1d9ba403-8a8c-408e-8708-a0cc6f378343': ('andys_kitchen', "Andy's Kitchen"),
     'room1': ('jimmy_segmentation_test', 'Jimmy segmentation test'),
+    'kitchen-interactive': ('andys_kitchen_interactive', "Andy's Kitchen · Interactive"),
 }
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
@@ -103,6 +104,8 @@ def import_scene(source: Path) -> str:
             names = [entry['ply'] for entry in entries]
         except (KeyError, TypeError) as error:
             raise ValueError('objects.json must list the PLY file for each object.') from error
+        if (objects / OBJECT_BACKGROUND_FILLED).exists():
+            names.append(OBJECT_BACKGROUND_FILLED)
         for name in [OBJECT_BACKGROUND, *names]:
             if not isinstance(name, str) or Path(name).name != name or not name.endswith('.ply'):
                 raise ValueError('Object filenames must be PLY files inside the objects folder.')
@@ -279,7 +282,11 @@ def create_app(steps: int) -> Flask:
     def room_object_files(scene_id, filename):
         if filename != 'objects.json' and not filename.endswith('.ply'):
             abort(404)
-        return send_from_directory(room_result(scene_id) / 'objects', filename)
+        objects = room_result(scene_id) / 'objects'
+        # Prefer the hole-filled background (room_explorer.fill_holes) when it has been made.
+        if filename == OBJECT_BACKGROUND and is_ply(objects / OBJECT_BACKGROUND_FILLED):
+            filename = OBJECT_BACKGROUND_FILLED
+        return send_from_directory(objects, filename)
 
     @app.get('/splat-viewer/<path:filename>')
     def viewer_files(filename):
@@ -296,7 +303,8 @@ def create_app(steps: int) -> Flask:
 
     @app.get('/hand-tracker/<path:filename>')
     def hand_tracker_files(filename):
-        folder = MEDIAPIPE if filename == 'hand_landmarker.task' else MEDIAPIPE / 'package'
+        models = {'hand_landmarker.task', 'pose_landmarker_lite.task'}
+        folder = MEDIAPIPE if filename in models else MEDIAPIPE / 'package'
         return send_from_directory(folder, filename)
 
     return app

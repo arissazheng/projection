@@ -22,6 +22,8 @@ const PINCH_HOLD = 0.5;
 const RELEASE_FRAMES = 3;
 // Thumb-index ratio above which the hand is clearly not closing a pinch; the fingertip offset is learned only then.
 const OPEN_RATIO = 0.45;
+// Frames a fist or V must be held before it acts; shorter runs are usually a hand curling into a pinch.
+const HOLD_FRAMES = 5;
 // Frames a pointed-at object stays selected while the hand changes shape (curling into a pinch).
 const HOVER_GRACE_FRAMES = 10;
 // Frames of a held pinch during which a grab is retried.
@@ -39,18 +41,24 @@ export function pinchRatio(landmarks) {
 
 /**
  * Hand pose from MediaPipe landmarks.
- * pinch: thumb and index tips together; point: index finger only; walk: index and middle (a V);
- * look: open palm. Pinch uses hysteresis so a held object is not dropped by jitter.
+ * pinch: thumb and index tips together;
+ * point: index finger extended (alone or with the whole hand open) aims the cursor;
+ * walk: index and middle only (a V); look: a fist.
+ * Recordings showed people aim with an open hand and then pinch, so an open hand aims rather than
+ * turning the camera. Pinch uses hysteresis so a held object is not dropped by jitter.
  */
 export function poseOf(landmarks, pinching = false) {
   if (!landmarks) return null;
-  if (pinchRatio(landmarks) < (pinching ? PINCH_HOLD : PINCH_START)) return 'pinch';
   const wrist = landmarks[0];
   const distance = (i) => Math.hypot(landmarks[i].x - wrist.x, landmarks[i].y - wrist.y);
-  const [index, middle, ring, pinky] = FINGERS.map(([joint, tip]) => distance(tip) > 1.15 * distance(joint));
-  if (index && middle && ring && pinky) return 'look';
+  const reach = FINGERS.map(([joint, tip]) => distance(tip) / distance(joint));
+  const [index, middle, ring, pinky] = reach.map((r) => r > 1.15);
+  // Recorded fists never bring the thumb and index tips within the pinch threshold (ratio >= 0.32),
+  // so a pinch is told apart from a fist by the ratio alone, even when the index curls to meet the thumb.
+  if (pinchRatio(landmarks) < (pinching ? PINCH_HOLD : PINCH_START)) return 'pinch';
   if (index && middle && !ring && !pinky) return 'walk';
-  if (index && !middle && !ring && !pinky) return 'point';
+  if (index) return 'point';
+  if (reach.every((r) => r < 1.0)) return 'look';
   return null;
 }
 
@@ -64,7 +72,7 @@ const noHands = { objects: () => null, cursor: null, stage: null };
 const EMPTY = {
   loading: 'Movable objects are still loading…',
   failed: 'Movable objects could not be loaded',
-  none: 'No movable objects in this room · open Jimmy segmentation test',
+  none: "No movable objects in this room · open Andy's Kitchen · Interactive",
 };
 
 export function gestureInput(viewer, camera, setStatus, hands = noHands, onSample = () => {}) {
@@ -195,7 +203,8 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
     }
     // Prefer what the user was just pointing at, even if curling into the pinch moved the cursor.
     const recent = hoverAge <= HOVER_GRACE_FRAMES ? lastHovered : null;
-    const target = at ? (objects.nearest(at.x, at.y) ?? recent) : recent;
+    // On a crowded counter the nearest object at the pinch can be a neighbour; take what was highlighted.
+    const target = recent ?? (at ? objects.nearest(at.x, at.y) : null);
     const ok = Boolean(target && objects.grab(target, at?.x ?? 0, at?.y ?? 0));
     onSample({ action: 'grab-attempt', object: target?.label ?? null, ok, frame: grabFrames });
     if (ok) {
@@ -241,7 +250,6 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
         palm = null;
         grabFrames = 0;
         if (pose !== 'walk') stopWalking();
-        if (pose === 'look' || pose === 'walk') hideCursor();
       }
       stableFrames += 1;
       hoverAge += 1;
@@ -257,13 +265,17 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
         // Hand is changing shape (often curling into a pinch): keep the cursor and the selection.
         aim(landmarks, false);
       } else if (pose === 'walk') {
-        if (stableFrames >= 3 && !walking) {
+        // A fist or V seen for a frame or two is often the hand passing into a pinch; only a held pose
+        // drops the cursor and its selection.
+        if (stableFrames >= HOLD_FRAMES && cursor) hideCursor();
+        if (stableFrames >= HOLD_FRAMES && !walking) {
           viewer.setMoveInput(0, FORWARD_INPUT);
           walking = true;
           setStatus('Walking forward');
         }
       } else if (pose === 'look') {
-        if (stableFrames >= 3) look(landmarks);
+        if (stableFrames >= HOLD_FRAMES && cursor) hideCursor();
+        if (stableFrames >= HOLD_FRAMES) look(landmarks);
       } else {
         if (cursor) hideCursor();
         setStatus('Ready');

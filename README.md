@@ -19,11 +19,11 @@ To stay on the latest version of your branch without pulling by hand, start the 
 
 - Drag to look around, use `W` `A` `S` `D` to move, and press `R` to reset. Forward movement stays level as you look up or down.
 - Click **Enable gestures** and allow camera access. The gestures:
-  - **Point** (index finger only): a small circle follows your fingertip. Aim it at an object; the object is outlined and named.
+  - **Aim** (open hand or index finger): a small circle follows your index fingertip. Every movable object shows a labeled dot; when the circle is over one it glows and says "pinch".
   - **Pinch** (thumb to index) while an object is outlined: picks it up. Move your hand to drag it, then open your fingers to set it down.
   - **Two fingers** (index and middle, a V): walks forward. Change pose to stop.
-  - **Open palm**: looks around.
-- Only rooms with segmented objects have something to pick up. The shared example is **Jimmy segmentation test**, which needs `git lfs pull` (below). In other rooms the pointer still shows and the status says "No movable objects in this room". If Jimmy segmentation test is missing from the scene menu, run `git lfs pull` and restart the server.
+  - **Fist**: looks around. Move the fist to turn.
+- Only rooms with segmented objects have something to pick up. The best example is **Andy's Kitchen · Interactive**, with five hand-labeled objects (lidded pot, kettle, utensil holder, paper towel roll, oil bottle). **Jimmy segmentation test** has 19 automatic segments, several of them mislabeled or scattered. Both need `git lfs pull` (below). In other rooms the pointer still shows and the status says "No movable objects in this room". If a room is missing from the scene menu, run the `git lfs pull` command below and restart the server.
 - Click **Record** to capture a session for debugging or a user study. The browser asks which screen or tab to share; choose this tab. Room Explorer records that screen, the webcam, and a log of every hand-tracking frame (pose, pinch strength, pointer position, highlighted object, picks and drops). Click **Stop recording** and the files are saved in `.room-explorer/recordings/<date-time>/`. Summarize sessions with `python -m room_explorer.recording_summary .room-explorer/recordings/*`.
 - Use **Fullscreen** to present the scene. The camera inset stays visible while gestures are enabled.
 
@@ -42,7 +42,7 @@ Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--s
 After cloning or pulling the repo, use Git LFS to download the two saved reconstructions.
 
 ```bash
-git lfs pull --include="examples/andys_kitchen/scene.ply,examples/jimmy_segmentation_test/objects/scene_without_objects.ply"
+git lfs pull --include="examples/andys_kitchen/scene.ply,examples/andys_kitchen_interactive/**,examples/jimmy_segmentation_test/objects/scene_without_objects.ply"
 ```
 
 - **Andy's Kitchen** opens the reconstruction saved from `IMG_3049`, with its original starting camera.
