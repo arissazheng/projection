@@ -70,11 +70,14 @@ install_package supersplat public/index.js \
 install_package mediapipe vision_bundle.mjs \
     'https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.14.tgz'
 
-model="$tools_dir/mediapipe/hand_landmarker.task"
-if [[ ! -f "$model" ]]; then
-    curl -fsSL 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' \
-        -o "$model.part"
+install_model() {
+    local model="$tools_dir/mediapipe/$1.task"
+    [[ -f "$model" ]] && return 0
+    curl -fsSL "https://storage.googleapis.com/mediapipe-models/$2/float16/1/$1.task" -o "$model.part"
     mv "$model.part" "$model"
-fi
+}
+
+install_model hand_landmarker hand_landmarker
+install_model pose_landmarker_lite pose_landmarker
 
 printf 'Run %s -m room_explorer.server and open http://127.0.0.1:8181/\n' "$python"

@@ -3,21 +3,7 @@ const FRAME_INTERVAL_MS = 50;
 const STALE_FRAME_MS = 250;
 const FORWARD_INPUT = 0.24;
 
-function cameraControls() {
-  // The pinned SuperSplat viewer exposes camera angles through its debug panel.
-  // Keep the two functions and close the panel before the next render.
-  const toggle = () => window.dispatchEvent(new KeyboardEvent('keydown', {
-    code: 'KeyD', key: 'D', metaKey: true, shiftKey: true, cancelable: true,
-  }));
-  const alreadyOpen = Boolean(window.getCameraState);
-  if (!alreadyOpen) toggle();
-  const { getCameraState: get, setCameraState: set } = window;
-  if (!alreadyOpen && get) toggle();
-  if (!get || !set) throw new Error('Gesture navigation could not connect to the viewer.');
-  return { get, set };
-}
-
-function poseOf(landmarks) {
+export function poseOf(landmarks) {
   if (!landmarks) return null;
   const wrist = landmarks[0];
   const distance = (i) => Math.hypot(landmarks[i].x - wrist.x, landmarks[i].y - wrist.y);
@@ -28,24 +14,22 @@ function poseOf(landmarks) {
   return null;
 }
 
-export function gestureInput(viewer, camera, setStatus, getObjects = () => undefined) {
+export function gestureInput(setForward, camera, setStatus, getObjects) {
   let pose = null;
   let stableFrames = 0;
   let palm = null;
-  let moving = false;
 
   function resetNavigation() {
     pose = null;
     stableFrames = 0;
     palm = null;
-    if (moving) viewer.setMoveInput(0, 0);
-    moving = false;
-    setStatus('Ready');
+    setForward(0);
   }
 
-  function clear() {
+  function clear(status = 'Show your hand') {
     resetNavigation();
     getObjects()?.release();
+    setStatus(status);
   }
 
   function sample(landmarks) {
@@ -58,7 +42,7 @@ export function gestureInput(viewer, camera, setStatus, getObjects = () => undef
     const objects = getObjects();
     if (!landmarks) {
       objects?.release();
-      setStatus('Ready');
+      setStatus('Show your hand');
       return;
     }
 
@@ -69,13 +53,13 @@ export function gestureInput(viewer, camera, setStatus, getObjects = () => undef
       setStatus(grabStatus);
       return;
     }
-    if (pose !== 'look' && pose !== 'forward') return;
+    if (pose !== 'look' && pose !== 'forward') {
+      setStatus('Open palm or index finger');
+      return;
+    }
     if (pose === 'forward') {
-      if (!moving) {
-        viewer.setMoveInput(0, FORWARD_INPUT);
-        moving = true;
-        setStatus('Moving forward');
-      }
+      setForward(FORWARD_INPUT);
+      setStatus('Moving forward');
       return;
     }
 
@@ -102,16 +86,14 @@ export function gestureInput(viewer, camera, setStatus, getObjects = () => undef
   return { sample, clear };
 }
 
-export async function startGestures({ viewer, video, status, signal, onError, getObjects }) {
+export async function startGestures({ camera, video, status, signal, onError, getObjects, setForward, shouldPause }) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('Open the walkthrough on localhost in a browser with camera access.');
   }
-  viewer.state.cameraMode = 'walk';
-  const camera = cameraControls();
   const setStatus = (text) => {
     if (status.textContent !== text) status.textContent = text;
   };
-  const input = gestureInput(viewer, camera, setStatus, getObjects);
+  const input = gestureInput(setForward, camera, setStatus, getObjects);
   let stream;
   let landmarker;
   let frameId;
@@ -167,14 +149,14 @@ export async function startGestures({ viewer, video, status, signal, onError, ge
   }
 
   function update(now) {
-    if (document.hidden || !document.hasFocus() || !viewer.state.inputEnabled || viewer.state.cameraMode !== 'walk') {
-      input.clear();
+    if (document.hidden || !document.hasFocus() || shouldPause()) {
+      input.clear('Tracking paused');
     } else if (video.readyState >= 2 && video.currentTime !== lastVideoTime && now - lastFrame >= FRAME_INTERVAL_MS) {
       try {
         input.sample(landmarker.detectForVideo(video, now).landmarks[0]);
       } catch (error) {
         console.error(error);
-        onError('Hand tracking stopped. Enable gestures to try again.');
+        onError('Hand tracking stopped.');
         return;
       }
       lastFrame = now;
@@ -185,8 +167,8 @@ export async function startGestures({ viewer, video, status, signal, onError, ge
     frameId = requestAnimationFrame(update);
   }
 
-  window.addEventListener('blur', input.clear, { signal });
-  document.addEventListener('visibilitychange', input.clear, { signal });
-  setStatus('Ready');
+  window.addEventListener('blur', () => input.clear('Tracking paused'), { signal });
+  document.addEventListener('visibilitychange', () => input.clear(), { signal });
+  setStatus('Show your hand');
   frameId = requestAnimationFrame(update);
 }

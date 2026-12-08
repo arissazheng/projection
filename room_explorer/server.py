@@ -268,7 +268,8 @@ def create_app(steps: int) -> Flask:
 
     @app.get('/hand-tracker/<path:filename>')
     def hand_tracker_files(filename):
-        folder = MEDIAPIPE if filename == 'hand_landmarker.task' else MEDIAPIPE / 'package'
+        models = {'hand_landmarker.task', 'pose_landmarker_lite.task'}
+        folder = MEDIAPIPE if filename in models else MEDIAPIPE / 'package'
         return send_from_directory(folder, filename)
 
     return app

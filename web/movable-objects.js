@@ -43,11 +43,10 @@ function loadAsset(app, url) {
 
 export async function attachObjects(viewer, url, signal, onSelection) {
   const { app } = viewer;
+  const picker = document.querySelector('#object-picker');
   const select = document.querySelector('#object-select');
   const overlay = document.querySelector('#object-drag');
   const marker = document.querySelector('#object-marker');
-  const help = document.querySelector('#object-help');
-  const mouseHelp = document.querySelector('#mouse-help');
   const folder = `${url}/objects`;
   const response = await fetch(`${folder}/objects.json`, { signal });
   if (!response.ok) throw new Error('Could not load the object list.');
@@ -59,19 +58,27 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   const Entity = app.root.constructor;
   const cameraEntity = app.root.findByName('camera');
   const camera = cameraEntity.camera;
-  const items = objects.map(({ id, label, center }, index) => {
+  const counts = new Map();
+  const labels = objects.map(({ label }) => label.charAt(0).toUpperCase() + label.slice(1));
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  const ordinals = new Map();
+  const items = objects.map(({ id, center }, index) => {
     const entity = new Entity(`object-${id}`, app);
     // The source PLYs share the room's coordinates. Match SuperSplat's import rotation.
     entity.setLocalEulerAngles(0, 0, 180);
     entity.addComponent('gsplat', { asset: assets[index], unified: true });
     app.root.addChild(entity);
-    return { entity, center: [-center[0], -center[1], center[2]], label: `${label} ${id + 1}` };
+    const label = labels[index];
+    const number = (ordinals.get(label) ?? 0) + 1;
+    ordinals.set(label, number);
+    const name = counts.get(label) > 1 ? `${label} ${number}` : label;
+    return { entity, center: [-center[0], -center[1], center[2]], label: name };
   });
   let selected;
   let drag;
   let held;
-  select.replaceChildren(new Option('Explore room', ''), ...items.map(({ label }, index) => new Option(label, index)));
-  select.hidden = false;
+  select.replaceChildren(new Option('Choose an object', ''), ...items.map(({ label }, index) => new Option(label, index)));
+  picker.hidden = false;
   app.renderNextFrame = true;
 
   function updateMarker() {
@@ -91,7 +98,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     app.renderNextFrame = true;
   }
 
-  function grabInput(pose, hand) {
+  function grabInput(pose, hand, { relative = false } = {}) {
     if (pose === 'look' && held) {
       const position = held.item.entity.getPosition();
       held.item.entity.setPosition(position.x, held.original.y, position.z);
@@ -107,11 +114,24 @@ export async function attachObjects(viewer, url, signal, onSelection) {
       const target = pickupTarget(items, cameraEntity, width, height);
       if (!target) return 'Center a nearby object';
       held = { item: target, original: target.entity.getPosition().clone() };
+      if (relative) {
+        const center = worldCenter(target);
+        const screen = camera.worldToScreen(center);
+        held.anchor = {
+          hand,
+          screenX: screen.x / width,
+          screenY: screen.y / height,
+          depth: center.distance(cameraEntity.getPosition()),
+        };
+        return `Holding ${target.label} · Open palm to place`;
+      }
     }
 
-    const x = width * (0.2 + 0.6 * hand.x);
-    const y = height * (0.25 + 0.55 * hand.y);
-    const point = camera.screenToWorld(x, y, HOLD_DISTANCE);
+    const anchor = held.anchor;
+    const limit = (value) => Math.max(0.05, Math.min(0.95, value));
+    const x = anchor ? limit(anchor.screenX + 2 * (hand.x - anchor.hand.x)) : 0.2 + 0.6 * hand.x;
+    const y = anchor ? limit(anchor.screenY + 2 * (hand.y - anchor.hand.y)) : 0.25 + 0.55 * hand.y;
+    const point = camera.screenToWorld(width * x, height * y, anchor?.depth ?? HOLD_DISTANCE);
     const { item } = held;
     item.entity.setPosition(point.x - item.center[0], point.y - item.center[1], point.z - item.center[2]);
     app.renderNextFrame = true;
@@ -129,15 +149,16 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     return [origin.x + (ray.x - origin.x) * distance, origin.z + (ray.z - origin.z) * distance];
   }
 
-  select.addEventListener('change', () => {
+  function updateSelection() {
     selected = select.value === '' ? undefined : items[Number(select.value)];
+    if (drag && overlay.hasPointerCapture(drag.id)) overlay.releasePointerCapture(drag.id);
     drag = undefined;
-    overlay.hidden = help.hidden = !selected;
-    mouseHelp.hidden = Boolean(selected);
+    overlay.hidden = !selected;
     onSelection(Boolean(selected));
     updateMarker();
-  }, { signal });
-  select.addEventListener('keydown', (event) => event.stopPropagation(), { signal });
+  }
+
+  select.addEventListener('change', updateSelection, { signal });
 
   overlay.addEventListener('pointerdown', (event) => {
     if (!selected || event.button !== 0 || drag) return;
@@ -160,8 +181,14 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   signal.addEventListener('abort', () => {
     release();
     app.off('frameend', updateMarker);
-    select.hidden = overlay.hidden = marker.hidden = help.hidden = true;
-    onSelection(false);
+    picker.hidden = overlay.hidden = marker.hidden = true;
   }, { once: true });
-  return { grabInput, release };
+  return {
+    grabInput,
+    release,
+    endSelection() {
+      select.value = '';
+      updateSelection();
+    },
+  };
 }

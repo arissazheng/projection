@@ -1,20 +1,30 @@
 import { startGestures } from './gesture-controls.js';
 import { attachObjects } from './movable-objects.js';
+import { bindNavigation, cameraControls } from './navigation.js';
+import { projectorMode } from './projector-mode.js';
 
-const sceneSelect = document.querySelector('#scene-select');
+const library = document.querySelector('#library');
+const roomList = document.querySelector('#room-list');
+const libraryStatus = document.querySelector('#library-status');
+const modeRoom = document.querySelector('#mode-room');
+const modeButtons = [...document.querySelectorAll('#view-modes button')];
 const buildList = document.querySelector('#builds');
 const stage = document.querySelector('#stage');
+const viewport = document.querySelector('#viewport');
 const surface = document.querySelector('#render-surface');
 const viewStatus = document.querySelector('#view-status');
-const viewerActions = document.querySelector('#viewer-actions');
 const viewerNotice = document.querySelector('#viewer-notice');
-const mouseHelp = document.querySelector('#mouse-help');
-const gestureButton = document.querySelector('#gesture-button');
+const viewerBar = document.querySelector('#viewer-bar');
+const desktopTools = document.querySelector('#desktop-tools');
+const doneMoving = document.querySelector('#done-moving');
 const fullscreenButton = document.querySelector('#fullscreen-button');
 const cameraInset = document.querySelector('#camera-inset');
 const gestureVideo = document.querySelector('#gesture-video');
 const gestureStatus = document.querySelector('#gesture-status');
+const gestureHelp = document.querySelector('#gesture-help');
+const gestureRetry = document.querySelector('#gesture-retry');
 const grabHelp = document.querySelector('#grab-help');
+const grabReticle = document.querySelector('#grab-reticle');
 const importDialog = document.querySelector('#import-dialog');
 const importForm = document.querySelector('#import-form');
 const buildButton = document.querySelector('#build-button');
@@ -24,34 +34,76 @@ const importStatus = document.querySelector('#import-status');
 let readyScenes = [];
 let readySnapshot = '';
 let buildSnapshot = '';
+let libraryLoaded = false;
+let selectedRoom;
 let refreshTimer;
 let refreshVersion = 0;
 let pendingViewer = Promise.resolve();
 let currentScene = null;
+let viewMode = 'keyboard';
 let viewer;
+let navigation;
+let camera;
 let gestureSession;
+let projectorSession;
 let sceneSession;
 let movableObjects;
+let movingObject = false;
 
-function stopGestures(notice = '') {
-  gestureSession?.abort();
-  gestureSession = undefined;
-  gestureButton.textContent = 'Enable gestures';
-  gestureButton.setAttribute('aria-expanded', 'false');
-  cameraInset.hidden = true;
-  viewerNotice.textContent = notice;
+function updateViewerControls() {
+  const ready = Boolean(navigation);
+  const gesturing = Boolean(gestureSession);
+  const projecting = Boolean(projectorSession);
+  stage.dataset.mode = viewMode;
+  viewerBar.hidden = projecting;
+  desktopTools.hidden = viewMode !== 'keyboard';
+  doneMoving.hidden = !movingObject;
+  gestureVideo.hidden = gestureHelp.hidden = !gesturing;
+  gestureRetry.hidden = !ready || gesturing;
+  grabHelp.hidden = !movableObjects;
+  grabReticle.hidden = !(gesturing || projecting) || !movableObjects;
+  fullscreenButton.disabled = !ready && !document.fullscreenElement;
+  cameraInset.hidden = !ready || viewMode !== 'gestures';
 }
 
-function showScene(scene) {
+function updateViewerInput() {
+  if (!viewer) return;
+  const enabled = !movingObject && viewMode !== 'projector';
+  viewer.state.inputEnabled = enabled;
+  if (!enabled && navigation) {
+    navigation.clear();
+    viewer.events.fire('navigateCancel');
+  }
+}
+
+function setViewerNotice(message = '', error = false) {
+  viewerNotice.textContent = message;
+  viewerNotice.classList.toggle('error', error);
+}
+
+function stopGestures() {
+  gestureSession?.abort();
+  gestureSession = undefined;
+}
+
+function stopProjector() {
+  projectorSession?.controller.abort();
+  projectorSession = undefined;
+}
+
+function showScene(scene, mode = 'keyboard') {
   currentScene = scene;
+  viewMode = mode;
+  stopProjector();
   stopGestures();
   sceneSession?.abort();
   movableObjects = undefined;
-  grabHelp.hidden = true;
+  movingObject = false;
+  navigation = camera = undefined;
   viewer?.destroy();
   viewer = undefined;
-  viewerActions.hidden = true;
-  mouseHelp.hidden = true;
+  setViewerNotice();
+  updateViewerControls();
   viewStatus.hidden = false;
   if (!scene) return;
 
@@ -66,8 +118,14 @@ async function mountScene(scene, signal) {
 
   function showError(error) {
     if (signal.aborted) return;
+    stopProjector();
+    stopGestures();
+    sceneSession.abort();
+    navigation = camera = undefined;
     viewer?.destroy();
     viewer = undefined;
+    setViewerNotice();
+    updateViewerControls();
     surface.replaceChildren();
     viewStatus.hidden = false;
     viewStatus.textContent = `${scene.title} could not be opened.`;
@@ -92,16 +150,31 @@ async function mountScene(scene, signal) {
     }
 
     viewer = handle;
-    handle.state.inputEnabled = !importDialog.open;
     const onReady = () => {
       if (signal.aborted) return;
-      // Walk mode keeps movement level at the starting camera height.
-      handle.state.cameraMode = 'walk';
-      handle.state.gamingControls = false;
-      viewStatus.hidden = true;
-      viewerActions.hidden = false;
-      mouseHelp.hidden = false;
-      if (scene.objects) showObjects(handle, scene.url, signal);
+      try {
+        // Connect before projector mode locks the viewer's keyboard input.
+        handle.state.cameraMode = 'walk';
+        handle.state.gamingControls = false;
+        camera = cameraControls();
+        const startingView = camera.get();
+        camera.set(startingView);
+        navigation = bindNavigation(handle, surface, signal, () => {
+          if (movingObject) movableObjects?.endSelection();
+          navigation.clear();
+          movableObjects?.release();
+          handle.events.fire('navigateCancel');
+          camera.set(startingView);
+          projectorSession?.controls.recenter();
+          viewport.focus({ preventScroll: true });
+        });
+        viewStatus.hidden = true;
+        updateViewerControls();
+        if (scene.objects) showObjects(handle, scene.url, signal);
+        startViewMode();
+      } catch (error) {
+        showError(error);
+      }
     };
     if (handle.state.loaded) {
       onReady();
@@ -116,40 +189,81 @@ async function mountScene(scene, signal) {
 
 async function showObjects(handle, url, signal) {
   const loadingMessage = 'Loading movable objects…';
-  viewerNotice.textContent = loadingMessage;
+  setViewerNotice(loadingMessage);
   try {
     const objects = await attachObjects(handle, url, signal, (selected) => {
-      if (selected) stopGestures();
-      gestureButton.disabled = selected;
+      movingObject = selected;
+      updateViewerInput();
+      updateViewerControls();
     });
     if (signal.aborted) return;
     movableObjects = objects;
-    grabHelp.hidden = !objects;
-    if (viewerNotice.textContent === loadingMessage) viewerNotice.textContent = '';
+    updateViewerControls();
+    if (viewerNotice.textContent === loadingMessage) setViewerNotice();
   } catch (error) {
     if (signal.aborted) return;
     console.error(error);
-    viewerNotice.textContent = 'Could not load movable objects.';
+    setViewerNotice('Could not load movable objects.', true);
   }
 }
 
-function selectScene() {
+function updateRoomSelection() {
+  if (!readyScenes.some(({ url }) => url === selectedRoom)) selectedRoom = undefined;
+  const scene = readyScenes.find(({ url }) => url === selectedRoom);
+  const title = scene?.title ?? 'Select a room';
+  if (modeRoom.textContent !== title) modeRoom.textContent = title;
+  for (const button of roomList.querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.room === selectedRoom));
+  }
+  for (const button of modeButtons) button.disabled = !scene;
+}
+
+function applyRoute() {
   const path = location.pathname.replace(/\/$/, '');
-  const scene = path ? readyScenes.find(({ url }) => url === path) : readyScenes[0];
-  if (!path && scene) history.replaceState(null, '', scene.url);
-  sceneSelect.value = scene?.url ?? '';
-  if (scene?.url !== currentScene?.url) showScene(scene ?? null);
-  return scene;
+  if (path && !libraryLoaded) {
+    library.hidden = true;
+    stage.hidden = false;
+    return;
+  }
+  const scene = readyScenes.find(({ url }) => url === path);
+  library.hidden = Boolean(scene);
+  stage.hidden = !scene;
+  if (scene) {
+    if (importDialog.open) importDialog.close();
+    selectedRoom = scene.url;
+    const requested = new URLSearchParams(location.search).get('view');
+    const mode = requested === 'gestures' || requested === 'projector' ? requested : 'keyboard';
+    if (scene.url !== currentScene?.url || mode !== viewMode) {
+      showScene(scene, mode);
+      viewport.focus({ preventScroll: true });
+    }
+  } else if (currentScene) {
+    showScene(null);
+    if (document.fullscreenElement) document.exitFullscreen().catch(console.error);
+    roomList.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }
+  updateRoomSelection();
+  if (path && !scene) libraryStatus.textContent = 'This room is unavailable.';
 }
 
 function renderScenes(scenes) {
+  libraryLoaded = true;
   readyScenes = scenes.filter(({ state }) => state === 'ready');
   const snapshot = JSON.stringify(readyScenes.map(({ title, url }) => [title, url]));
   if (snapshot !== readySnapshot) {
-    sceneSelect.replaceChildren(...readyScenes.map(({ title, url }) => new Option(title, url)));
+    const focusedRoom = document.activeElement?.dataset.room;
+    roomList.replaceChildren(...readyScenes.map(({ title, url }) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.room = url;
+      button.textContent = title;
+      item.append(button);
+      if (url === focusedRoom) queueMicrotask(() => button.focus({ preventScroll: true }));
+      return item;
+    }));
     readySnapshot = snapshot;
   }
-  sceneSelect.hidden = !readyScenes.length;
 
   const builds = scenes.filter(({ state }) => state !== 'ready');
   const buildChanges = JSON.stringify(builds);
@@ -169,11 +283,8 @@ function renderScenes(scenes) {
   }
 
   const building = builds.some(({ state }) => state !== 'failed');
-  if (!selectScene()) {
-    viewStatus.textContent = building
-      ? 'Building your walkthrough…'
-      : 'Import a video or a set of overlapping photos to get started.';
-  }
+  libraryStatus.textContent = readyScenes.length ? '' : building ? 'Building your first room…' : 'No rooms yet.';
+  applyRoute();
   return building;
 }
 
@@ -188,23 +299,43 @@ async function refreshScenes() {
     if (version === refreshVersion) retry = renderScenes(scenes);
   } catch {
     if (version === refreshVersion && !currentScene) {
-      viewStatus.textContent = 'Could not load scenes. Reconnecting…';
+      (stage.hidden ? libraryStatus : viewStatus).textContent = 'Could not load rooms. Reconnecting…';
     }
   } finally {
     if (version === refreshVersion && retry) refreshTimer = setTimeout(refreshScenes, 1500);
   }
 }
 
-sceneSelect.addEventListener('change', () => {
-  if (location.pathname === sceneSelect.value) return;
-  history.pushState(null, '', sceneSelect.value);
-  selectScene();
+roomList.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-room]');
+  if (!button) return;
+  selectedRoom = button.dataset.room;
+  updateRoomSelection();
 });
-window.addEventListener('popstate', selectScene);
+for (const button of modeButtons) {
+  button.addEventListener('click', () => {
+    if (!selectedRoom) return;
+    const mode = button.dataset.view;
+    history.pushState({ fromLibrary: true }, '', mode === 'keyboard' ? selectedRoom : `${selectedRoom}?view=${mode}`);
+    applyRoute();
+  });
+}
+
+function backToLibrary() {
+  if (history.state?.fromLibrary) {
+    history.back();
+  } else {
+    history.replaceState(null, '', '/');
+    applyRoute();
+  }
+}
+
+window.addEventListener('popstate', applyRoute);
+document.querySelector('#rooms-button').addEventListener('click', backToLibrary);
+document.querySelector('#projector-exit').addEventListener('click', backToLibrary);
 
 document.querySelector('#import-button').addEventListener('click', () => {
   importDialog.showModal();
-  if (viewer) viewer.state.inputEnabled = false;
 });
 cancelImport.addEventListener('click', () => importDialog.close());
 importDialog.addEventListener('cancel', (event) => {
@@ -212,7 +343,11 @@ importDialog.addEventListener('cancel', (event) => {
 });
 importDialog.addEventListener('close', () => {
   importStatus.textContent = '';
-  if (viewer) viewer.state.inputEnabled = true;
+});
+
+doneMoving.addEventListener('click', () => {
+  movableObjects?.endSelection();
+  viewport.focus();
 });
 
 importForm.addEventListener('submit', async (event) => {
@@ -239,61 +374,85 @@ importForm.addEventListener('submit', async (event) => {
   }
 });
 
-gestureButton.addEventListener('click', async () => {
-  if (gestureSession) {
-    stopGestures();
-    return;
-  }
+async function startCameraMode() {
+  if (!navigation || gestureSession || viewMode !== 'gestures') return;
   const session = new AbortController();
   gestureSession = session;
-  viewerNotice.textContent = '';
-  gestureButton.textContent = 'Disable gestures';
   gestureStatus.textContent = 'Starting camera…';
-  cameraInset.hidden = false;
-  gestureButton.setAttribute('aria-expanded', 'true');
+  updateViewerControls();
+  function showCameraError(message) {
+    if (session.signal.aborted) return;
+    stopGestures();
+    gestureStatus.textContent = message;
+    updateViewerControls();
+  }
   try {
     await startGestures({
-      viewer,
+      camera,
       video: gestureVideo,
       status: gestureStatus,
       signal: session.signal,
-      onError: stopGestures,
+      onError: showCameraError,
       getObjects: () => movableObjects,
+      setForward: navigation.setGestureForward,
+      shouldPause: () => !viewer.state.inputEnabled || navigation.manualInput,
     });
   } catch (error) {
-    if (!session.signal.aborted) stopGestures(error.message);
+    showCameraError(error.message);
   }
+}
+gestureRetry.addEventListener('click', () => {
+  viewport.focus({ preventScroll: true });
+  startCameraMode();
 });
 
-function updateFullscreenButton() {
-  const expanded = document.fullscreenElement === stage || stage.classList.contains('expanded');
-  fullscreenButton.textContent = expanded ? 'Exit fullscreen' : 'Fullscreen';
+async function enterFullscreen() {
+  if (document.fullscreenElement) return;
+  try {
+    await document.documentElement.requestFullscreen();
+  } catch {
+    if (!projectorSession) setViewerNotice('Fullscreen is unavailable in this browser.');
+  }
 }
 
 fullscreenButton.addEventListener('click', async () => {
-  if (stage.classList.contains('expanded')) {
-    stage.classList.remove('expanded');
-    updateFullscreenButton();
-    return;
-  }
-  if (document.fullscreenElement === stage) {
-    await document.exitFullscreen();
-    return;
-  }
-  try {
-    await stage.requestFullscreen();
-  } catch {
-    stage.classList.add('expanded');
-    updateFullscreenButton();
-  }
+  viewport.focus({ preventScroll: true });
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await enterFullscreen();
 });
-document.addEventListener('fullscreenchange', updateFullscreenButton);
-window.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && stage.classList.contains('expanded')) {
-    stage.classList.remove('expanded');
-    updateFullscreenButton();
-  }
+document.addEventListener('fullscreenchange', () => {
+  fullscreenButton.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+  if (!document.fullscreenElement) projectorSession?.controls.showControls();
+  updateViewerControls();
 });
-window.addEventListener('pagehide', () => stopGestures());
 
+function startViewMode() {
+  if (!navigation) return;
+  if (viewMode === 'gestures') {
+    startCameraMode();
+    return;
+  }
+  if (viewMode !== 'projector' || projectorSession) return;
+  const controller = new AbortController();
+  const controls = projectorMode({
+    camera,
+    signal: controller.signal,
+    hasObjects: currentScene.objects,
+    getObjects: () => movableObjects,
+    present: enterFullscreen,
+    viewport,
+  });
+  projectorSession = { controller, controls };
+  updateViewerInput();
+  updateViewerControls();
+}
+window.addEventListener('pagehide', () => {
+  stopGestures();
+  stopProjector();
+});
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) startViewMode();
+});
+
+applyRoute();
 refreshScenes();
