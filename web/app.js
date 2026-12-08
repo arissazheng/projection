@@ -34,6 +34,8 @@ let viewer;
 let gestureSession;
 let sceneSession;
 let objectHands = null;
+// Why there is nothing to pick up yet: 'none' (room has no segmented objects), 'loading' or 'failed'.
+let objectState = 'none';
 let recording = null;
 
 function logEvent(type, data) {
@@ -54,6 +56,7 @@ function stopGestures(notice = '') {
 function showScene(scene) {
   currentScene = scene;
   objectHands = null;
+  objectState = scene?.objects ? 'loading' : 'none';
   stopGestures();
   logEvent('scene', { scene: scene?.title ?? null });
   sceneSession?.abort();
@@ -133,11 +136,13 @@ async function showObjects(handle, url, signal) {
     });
     if (!signal.aborted && hands) {
       objectHands = hands;
+      objectState = 'ready';
     }
     if (!signal.aborted && viewerNotice.textContent === loadingMessage) viewerNotice.textContent = '';
   } catch (error) {
     if (signal.aborted) return;
     console.error(error);
+    objectState = 'failed';
     viewerNotice.textContent = 'Could not load movable objects.';
   }
 }
@@ -268,7 +273,7 @@ gestureButton.addEventListener('click', async () => {
       status: gestureStatus,
       signal: session.signal,
       onError: stopGestures,
-      hands: { objects: () => objectHands, cursor: handCursor, stage },
+      hands: { objects: () => objectHands, emptyReason: () => objectState, cursor: handCursor, stage },
       onSample: (sample) => logEvent('hand', sample),
     });
   } catch (error) {

@@ -23,7 +23,7 @@ To stay on the latest version of your branch without pulling by hand, start the 
   - **Pinch** (thumb to index) while an object is outlined: picks it up. Move your hand to drag it, then open your fingers to set it down.
   - **Two fingers** (index and middle, a V): walks forward. Change pose to stop.
   - **Open palm**: looks around.
-- Only rooms with segmented objects have something to pick up. The shared example is **Jimmy segmentation test**, which needs `git lfs pull` (below). In other rooms the pointer still shows, and the status says the room has no movable objects.
+- Only rooms with segmented objects have something to pick up. The shared example is **Jimmy segmentation test**, which needs `git lfs pull` (below). In other rooms the pointer still shows and the status says "No movable objects in this room". If Jimmy segmentation test is missing from the scene menu, run `git lfs pull` and restart the server.
 - Click **Record** to capture a session for debugging or a user study. The browser asks which screen or tab to share; choose this tab. Room Explorer records that screen, the webcam, and a log of every hand-tracking frame (pose, pinch strength, pointer position, highlighted object, picks and drops). Click **Stop recording** and the files are saved in `.room-explorer/recordings/<date-time>/`. Summarize sessions with `python -m room_explorer.recording_summary .room-explorer/recordings/*`.
 - Use **Fullscreen** to present the scene. The camera inset stays visible while gestures are enabled.
 

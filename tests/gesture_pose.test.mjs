@@ -115,7 +115,7 @@ test('pointing shows the cursor even in a room without movable objects', () => {
   const { input, calls, cursor, statuses } = setup({ withObjects: false });
   for (let i = 0; i < 2; i++) input.sample(hand({ index: true }));
   assert.equal(cursor.hidden, false);
-  assert.match(statuses.at(-1), /no movable objects/);
+  assert.match(statuses.at(-1), /No movable objects in this room/);
   for (let i = 0; i < 3; i++) input.sample(hand({ index: true, pinch: true }));
   assert.ok(!calls.some(([k]) => k === 'grab'));
 });

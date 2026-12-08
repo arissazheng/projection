@@ -55,6 +55,11 @@ export function cursorPoint(point, width, height) {
 }
 
 const noHands = { objects: () => null, cursor: null, stage: null };
+const EMPTY = {
+  loading: 'Movable objects are still loading…',
+  failed: 'Movable objects could not be loaded',
+  none: 'No movable objects in this room · open Jimmy segmentation test',
+};
 
 export function gestureInput(viewer, camera, setStatus, hands = noHands, onSample = () => {}) {
   let pose = null;
@@ -66,6 +71,10 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
   let hovered = null;
   let grabTried = false;
   let releaseFrames = 0;
+
+  function emptyMessage() {
+    return EMPTY[hands.emptyReason?.()] ?? EMPTY.none;
+  }
 
   function hideCursor() {
     cursor = null;
@@ -143,7 +152,7 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
     objects?.highlight(hovered);
     if (hovered) setStatus(`Pointing at ${hovered.label} · pinch to pick up`);
     else if (objects) setStatus('Pointing · aim at an object');
-    else setStatus('Pointing · this room has no movable objects');
+    else setStatus(`Pointing · ${emptyMessage()}`);
   }
 
   function tryGrab(at) {
@@ -156,7 +165,7 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
       onSample({ action: 'grab', object: target.label });
       setStatus(`Holding ${held.label} · open fingers to set down`);
     } else {
-      setStatus(objects ? 'Nothing to pick up here · point at an object first' : 'This room has no movable objects');
+      setStatus(objects ? 'Nothing to pick up here · point at an object first' : emptyMessage());
     }
   }
 
