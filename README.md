@@ -13,6 +13,8 @@ bash setup.sh
 
 Open the app and select a saved room from the scene menu. Press `Ctrl+C` in the server terminal to stop it. [Open Room Explorer](http://127.0.0.1:8181/)
 
+To stay on the latest version of your branch without pulling by hand, start the server with `bash follow-branch.sh` instead. It pulls every 20 seconds and restarts the server when server code changes. After an update, reload the page to use the new version.
+
 ### Navigation
 
 - Drag to look around, use `W` `A` `S` `D` to move, and press `R` to reset. Forward movement stays level as you look up or down.

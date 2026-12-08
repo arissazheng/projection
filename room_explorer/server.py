@@ -151,6 +151,14 @@ def create_app(steps: int) -> Flask:
     worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='room-reconstruction')
     active: set[str] = set()
 
+    @app.after_request
+    def revalidate_app_code(response):
+        # Reloading the page always picks up edited app code; large scene files keep normal caching.
+        if request.path.endswith(('.js', '.mjs', '.css', '.html')) or request.path == '/' \
+                or request.path.startswith('/room/') and '.' not in request.path.rsplit('/', 1)[-1]:
+            response.headers['Cache-Control'] = 'no-cache'
+        return response
+
     def scene_status(scene: Path) -> dict:
         status = json.loads((scene / 'status.json').read_text(encoding='utf-8'))
         if scene.name in BUNDLED_ROOMS:
