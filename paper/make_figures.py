@@ -1,4 +1,4 @@
-"""Draw the two main-paper figures from checked-in aggregate tables.
+"""Draw the main-paper figures from checked-in aggregate tables.
 
 python paper/make_figures.py   (from the repository root; writes paper/fig_*.svg)
 """
@@ -101,6 +101,43 @@ def figure_tradeoff():
     fig.savefig(OUT / 'fig_tradeoff.svg')
 
 
+def figure_views():
+    r = pd.read_csv(W / 'quorum_scaling_rates.csv')
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.0, 2.6), layout='constrained')
+    ev = r[(r.split == 'evaluation') & (r.region == 'boundary')]
+    dv = r[(r.split == 'development') & (r.region == 'boundary')]
+    for gate, color, label in (('clean', ORANGE, 'smoothness-gated veto (original)'), ('center', GRAY, 'any center hit vetoes'),
+                               ('neighbor', BLUE, 'any 3×3 neighbor hit vetoes')):
+        d = ev[(ev.rule == 'fixed2') & (ev.gate == gate) & (ev.target == 'surface') & (ev.n >= 2)].sort_values('n')
+        a.plot(d.n, d.rate, c=color, marker='o', ms=3.5, lw=1.6, label=label)
+        if gate != 'center':
+            a.plot(d.n, d.predicted, c=color, ls='--', lw=1, alpha=.8)
+            e = dv[(dv.rule == 'fixed2') & (dv.gate == gate) & (dv.target == 'surface') & (dv.n >= 2)].sort_values('n')
+            a.plot(e.n, e.rate, c=color, ls=':', lw=1, alpha=.8)
+    a.plot([], [], c=GRAY, ls='--', lw=1, label='independent-witness model')
+    a.plot([], [], c=GRAY, ls=':', lw=1, label='development recording')
+    a.set(xlabel='Witness views n (quorum fixed at 2)', ylabel='Boundary disagreement (%)', ylim=(0, 24),
+          xticks=range(2, 7), title='A. Adding views under a fixed quorum')
+    a.legend(frameon=False, fontsize=6.6, loc='upper left', ncol=2, columnspacing=0.8, handlelength=1.6)
+    pols = [('fixed2', 'clean', ORANGE, 'o', '-', 'q = 2, gated veto'),
+            ('fixed2', 'neighbor', BLUE, 'o', '-', 'q = 2, neighbor veto'),
+            ('majority', 'clean', ORANGE, 's', ':', 'majority q, gated veto'),
+            ('majority', 'neighbor', BLUE, 's', ':', 'majority q, neighbor veto'),
+            ('unanimity', 'clean', PURPLE, 'D', '-', 'q = n, gated veto'),
+            ('signed', 'center', GREEN, '^', '-', 'votes − hits ≥ 1 (Merrell-style)')]
+    for rule, gate, color, marker, ls, label in pols:
+        d = ev[(ev.rule == rule) & (ev.gate == gate) & (ev.n >= 2)].pivot_table(index='n', columns='target', values='rate')
+        b.plot(d.surface, d.offset, c=color, ls=ls, marker=marker, ms=3, lw=1.1, label=label)
+        b.scatter(d.surface.iloc[-1], d.offset.iloc[-1], c=color, marker=marker, s=40, edgecolor='white', zorder=4)
+    b.set(xlabel='Boundary disagreement (%)', ylabel='Boundary detection (%)', xlim=(0, 30), ylim=(0, 80),
+          title='B. Other vote rules, n = 2–6')
+    b.legend(frameon=False, fontsize=6.6, loc='lower right')
+    for ax in (a, b):
+        ax.grid(alpha=.18)
+    fig.savefig(OUT / 'fig_views.svg')
+
+
 if __name__ == '__main__':
     figure_transitions()
     figure_tradeoff()
+    figure_views()
