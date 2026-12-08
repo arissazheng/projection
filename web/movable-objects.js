@@ -73,7 +73,28 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     element.style.top = `${y}px`;
   }
 
+  // Dots on every movable object while hand control is on, so users know what can be picked up.
+  let dots = [];
+  function placeDots() {
+    for (const { item, element } of dots) placeMarker(item, element);
+  }
+  function showAll(on) {
+    for (const { element } of dots) element.remove();
+    dots = [];
+    if (!on) return;
+    for (const item of items) {
+      const element = document.createElement('span');
+      element.className = 'object-dot';
+      element.setAttribute('aria-hidden', 'true');
+      element.dataset.label = item.label;
+      stage.append(element);
+      dots.push({ item, element });
+    }
+    placeDots();
+  }
+
   function updateMarker() {
+    if (dots.length) placeDots();
     if (highlighted && handTarget) placeMarker(highlighted, handTarget);
     if (!selected) return;
     placeMarker(selected, marker);
@@ -211,6 +232,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
       return best;
     },
     highlight,
+    showAll,
     grab(item, x, y) {
       if (drag || handDrag) return false;
       // Hand drags move in the camera's ground frame: left/right slides sideways, up/down pushes away or
@@ -253,6 +275,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   signal.addEventListener('abort', () => {
     hands.release();
     highlight(null);
+    showAll(false);
     app.off('frameend', updateMarker);
     clearReview();
     select.hidden = overlay.hidden = marker.hidden = help.hidden = true;

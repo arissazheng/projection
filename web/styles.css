@@ -284,3 +284,28 @@ input::file-selector-button {
   .camera-inset { bottom: 3.3rem; }
   #stage:is(:fullscreen, .expanded) .camera-inset { bottom: .8rem; }
 }
+
+.object-dot {
+  position: absolute;
+  z-index: 3;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin: -0.3rem 0 0 -0.3rem;
+  border: 2px solid #10120f;
+  border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+  opacity: 0.85;
+}
+.object-dot::after {
+  content: attr(data-label);
+  position: absolute;
+  left: 0.8rem;
+  top: -0.35rem;
+  padding: 0 0.3rem;
+  border-radius: 0.25rem;
+  background: rgb(16 18 15 / 0.7);
+  color: #f4f5ef;
+  font-size: 0.7rem;
+  white-space: nowrap;
+}

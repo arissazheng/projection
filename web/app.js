@@ -50,6 +50,7 @@ function stopGestures(notice = '') {
   gestureButton.setAttribute('aria-expanded', 'false');
   cameraInset.hidden = true;
   handCursor.hidden = true;
+  objectHands?.showAll(false);
   viewerNotice.textContent = notice;
 }
 
@@ -137,6 +138,7 @@ async function showObjects(handle, url, signal) {
     if (!signal.aborted && hands) {
       objectHands = hands;
       objectState = 'ready';
+      if (gestureSession) hands.showAll(true);
     }
     if (!signal.aborted && viewerNotice.textContent === loadingMessage) viewerNotice.textContent = '';
   } catch (error) {
@@ -266,6 +268,7 @@ gestureButton.addEventListener('click', async () => {
   cameraInset.hidden = false;
   gestureButton.setAttribute('aria-expanded', 'true');
   logEvent('gestures', { enabled: true });
+  objectHands?.showAll(true);
   try {
     await startGestures({
       viewer,
