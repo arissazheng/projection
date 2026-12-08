@@ -117,6 +117,27 @@ select { max-width: min(16rem, 49vw); }
   pointer-events: none;
   transition: width .12s, height .12s, background .12s;
 }
+#hand-cursor.can-grab {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px #10120f, 0 0 18px var(--accent);
+}
+#hand-cursor.can-grab::after {
+  content: 'pinch';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-top: 0.3rem;
+  padding: 0 0.35rem;
+  border-radius: 0.25rem;
+  background: var(--accent);
+  color: #252a18;
+  font-size: 0.7rem;
+  font-weight: 600;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
 #hand-cursor.pinched { width: 1.1rem; height: 1.1rem; background: var(--accent); border-color: var(--accent); }
 #hand-target {
   position: absolute;

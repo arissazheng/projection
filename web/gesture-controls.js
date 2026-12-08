@@ -20,6 +20,8 @@ function cameraControls() {
 const PINCH_START = 0.32;
 const PINCH_HOLD = 0.5;
 const RELEASE_FRAMES = 3;
+// Thumb-index ratio above which the hand is clearly not closing a pinch; the fingertip offset is learned only then.
+const OPEN_RATIO = 0.45;
 // Frames a pointed-at object stays selected while the hand changes shape (curling into a pinch).
 const HOVER_GRACE_FRAMES = 10;
 // Frames of a held pinch during which a grab is retried.
@@ -84,7 +86,12 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
 
   function hideCursor() {
     cursor = null;
-    if (hands.cursor) hands.cursor.hidden = true;
+    lock = null;
+    lastOpenTip = null;
+    if (hands.cursor) {
+      hands.cursor.hidden = true;
+      hands.cursor.classList.remove('can-grab');
+    }
     hovered = null;
     lastHovered = null;
     hoverAge = Infinity;
@@ -131,9 +138,24 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
     return cursor;
   }
 
+  // Closing a pinch bends the index finger, so its tip drops toward the thumb. While the hand is clearly
+  // open the cursor follows the fingertip. As soon as the thumb starts closing, the cursor locks where the
+  // fingertip was and from then on moves only with the index knuckle, which barely moves when pinching.
+  let lock = null;
+  let lastOpenTip = null;
   function aim(landmarks, pinched) {
-    // Always follow the index tip: switching to the thumb-index midpoint on pinch made the cursor jump off targets.
-    return moveCursor(landmarks[8], pinched);
+    const knuckle = landmarks[5];
+    const tip = landmarks[8];
+    if (!pinched && pinchRatio(landmarks) > OPEN_RATIO) {
+      lock = null;
+      lastOpenTip = { x: tip.x, y: tip.y };
+      return moveCursor(tip, false);
+    }
+    lock ??= { point: lastOpenTip ?? { x: tip.x, y: tip.y }, knuckle: { x: knuckle.x, y: knuckle.y } };
+    return moveCursor({
+      x: lock.point.x + knuckle.x - lock.knuckle.x,
+      y: lock.point.y + knuckle.y - lock.knuckle.y,
+    }, pinched);
   }
 
   function carry(landmarks, detected) {
@@ -159,6 +181,7 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
       hoverAge = 0;
     }
     objects?.highlight(hovered ?? (hoverAge <= HOVER_GRACE_FRAMES ? lastHovered : null));
+    hands.cursor?.classList.toggle('can-grab', Boolean(hovered));
     if (hovered) setStatus(`Pointing at ${hovered.label} · pinch to pick up`);
     else if (objects) setStatus('Pointing · aim at an object');
     else setStatus(`Pointing · ${emptyMessage()}`);

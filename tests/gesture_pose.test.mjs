@@ -57,7 +57,7 @@ function setup({ withObjects = true } = {}) {
     dragTo: (x, y) => calls.push(['drag', Math.round(x), Math.round(y)]),
     release: () => calls.push(['release']),
   };
-  const cursor = { hidden: true, style: {}, classList: { toggle() {} } };
+  const cursor = { hidden: true, style: {}, classList: { toggle() {}, remove() {} } };
   const stage = { clientWidth: 1000, clientHeight: 500 };
   const viewer = { setMoveInput: (...args) => calls.push(['walk', ...args]) };
   const camera = { get: () => ({ angles: [0, 0] }), set: () => {} };
@@ -145,4 +145,17 @@ test('a pinch that starts off target is retried while it is held', () => {
   assert.ok(!calls.some(([k]) => k === 'grab'));
   for (let i = 0; i < 4; i++) input.sample(hand({ index: true, pinch: true }));
   assert.ok(calls.some(([k]) => k === 'grab'));
+});
+
+test('closing a pinch does not drag the cursor down with the bending fingertip', () => {
+  const { input, cursor } = setup();
+  for (let i = 0; i < 6; i++) input.sample(hand({ index: true }));
+  const before = { x: cursor.style.left, y: cursor.style.top };
+  // Same hand position, but the index tip has curled down onto the thumb.
+  const pinch = hand({ index: true, pinch: true });
+  pinch[8] = { x: pinch[8].x, y: pinch[8].y + 0.12, z: 0 };
+  pinch[4] = { x: pinch[8].x + 0.01, y: pinch[8].y + 0.01, z: 0 };
+  for (let i = 0; i < 6; i++) input.sample(pinch);
+  const dy = Math.abs(parseFloat(cursor.style.top) - parseFloat(before.y));
+  assert.ok(dy < 5, `cursor moved ${dy}px`);
 });
