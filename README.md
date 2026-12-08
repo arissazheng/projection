@@ -16,8 +16,12 @@ Open the app and select a saved room from the scene menu. Press `Ctrl+C` in the 
 ### Navigation
 
 - Drag to look around, use `W` `A` `S` `D` to move, and press `R` to reset. Forward movement stays level as you look up or down.
-- Click **Enable gestures** and allow camera access. Move an open palm to look around. Hold up just your index finger to move forward and lower it to stop.
-- In rooms with movable objects, click **Move objects by hand** after enabling gestures. Hold up your index finger to show a pointer; the nearest object is outlined and named. Pinch your thumb and index finger to pick it up, move your hand to drag it, and open your fingers to set it down. An open palm still looks around. Click the button again to go back to walking.
+- Click **Enable gestures** and allow camera access. The gestures:
+  - **Point** (index finger only): a small circle follows your fingertip. Aim it at an object; the object is outlined and named.
+  - **Pinch** (thumb to index) while an object is outlined: picks it up. Move your hand to drag it, then open your fingers to set it down.
+  - **Two fingers** (index and middle, a V): walks forward. Change pose to stop.
+  - **Open palm**: looks around.
+- Only rooms with segmented objects have something to pick up. The shared example is **Jimmy segmentation test**, which needs `git lfs pull` (below). In other rooms the pointer still shows, and the status says the room has no movable objects.
 - Click **Record** to capture a session for debugging or a user study. The browser asks which screen or tab to share; choose this tab. Room Explorer records that screen, the webcam, and a log of every hand-tracking frame (pose, pinch strength, pointer position, highlighted object, picks and drops). Click **Stop recording** and the files are saved in `.room-explorer/recordings/<date-time>/`. Summarize sessions with `python -m room_explorer.recording_summary .room-explorer/recordings/*`.
 - Use **Fullscreen** to present the scene. The camera inset stays visible while gestures are enabled.
 

@@ -23,9 +23,10 @@ function hand({ index = false, middle = false, ring = false, pinky = false, pinc
   return p;
 }
 
-test('poses: open palm, pointing, pinch, fist', () => {
+test('poses: open palm, pointing, two fingers, pinch, fist', () => {
   assert.equal(poseOf(hand({ index: true, middle: true, ring: true, pinky: true })), 'look');
-  assert.equal(poseOf(hand({ index: true })), 'forward');
+  assert.equal(poseOf(hand({ index: true })), 'point');
+  assert.equal(poseOf(hand({ index: true, middle: true })), 'walk');
   assert.equal(poseOf(hand({ index: true, pinch: true })), 'pinch');
   assert.equal(poseOf(hand()), null);
   assert.equal(poseOf(null), null);
@@ -46,7 +47,7 @@ test('cursor is mirrored and reaches the edges', () => {
   assert.deepEqual(cursorPoint({ x: 0.1, y: 0.9 }, 1000, 500), { x: 1000, y: 500 });
 });
 
-function setup() {
+function setup({ withObjects = true } = {}) {
   const calls = [];
   const mug = { label: 'mug 9' };
   const objects = {
@@ -62,18 +63,18 @@ function setup() {
   const camera = { get: () => ({ angles: [0, 0] }), set: () => {} };
   const statuses = [];
   const samples = [];
-  const hands = { mode: () => 'move', objects: () => objects, cursor, stage };
+  const hands = { objects: () => (withObjects ? objects : null), cursor, stage };
   const input = gestureInput(viewer, camera, (s) => statuses.push(s), hands, (s) => samples.push(s));
   return { input, calls, cursor, statuses, samples };
 }
 
-test('move mode: point, pinch to grab, drag, open to drop', () => {
+test('point shows the cursor, pinch grabs, drag, open to drop', () => {
   const { input, calls, cursor, statuses, samples } = setup();
   for (let i = 0; i < 3; i++) input.sample(hand({ index: true }));
   assert.equal(cursor.hidden, false);
   assert.ok(calls.some(([k, v]) => k === 'highlight' && v === 'mug 9'));
   assert.match(statuses.at(-1), /Pointing at mug 9/);
-  assert.ok(!calls.some(([k]) => k === 'walk'), 'pointing must not walk in move mode');
+  assert.ok(!calls.some(([k]) => k === 'walk'), 'pointing must not walk');
 
   for (let i = 0; i < 2; i++) input.sample(hand({ index: true, pinch: true }));
   assert.ok(calls.some(([k]) => k === 'grab'));
@@ -99,11 +100,30 @@ test('losing the hand while holding sets the object down', () => {
   assert.deepEqual(calls.at(-2) ?? calls.at(-1), ['release']);
 });
 
-test('walk mode keeps index finger as walk forward and ignores pinch', () => {
+test('two fingers walk forward and stop when the pose changes', () => {
   const calls = [];
   const viewer = { setMoveInput: (...args) => calls.push(args) };
   const camera = { get: () => ({ angles: [0, 0] }), set: () => {} };
   const input = gestureInput(viewer, camera, () => {});
-  for (let i = 0; i < 3; i++) input.sample(hand({ index: true }));
+  for (let i = 0; i < 3; i++) input.sample(hand({ index: true, middle: true }));
   assert.deepEqual(calls.at(-1), [0, 0.24]);
+  input.sample(hand({ index: true }));
+  assert.deepEqual(calls.at(-1), [0, 0]);
+});
+
+test('pointing shows the cursor even in a room without movable objects', () => {
+  const { input, calls, cursor, statuses } = setup({ withObjects: false });
+  for (let i = 0; i < 2; i++) input.sample(hand({ index: true }));
+  assert.equal(cursor.hidden, false);
+  assert.match(statuses.at(-1), /no movable objects/);
+  for (let i = 0; i < 3; i++) input.sample(hand({ index: true, pinch: true }));
+  assert.ok(!calls.some(([k]) => k === 'grab'));
+});
+
+test('pinching on empty space does not grab', () => {
+  const { input, calls, statuses } = setup();
+  for (let i = 0; i < 3; i++) input.sample(hand({ index: true, at: [0.3, 0] }));
+  for (let i = 0; i < 3; i++) input.sample(hand({ index: true, pinch: true, at: [0.3, 0] }));
+  assert.ok(!calls.some(([k]) => k === 'grab'));
+  assert.match(statuses.at(-1), /Nothing to pick up/);
 });

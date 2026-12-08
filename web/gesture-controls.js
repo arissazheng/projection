@@ -31,6 +31,11 @@ export function pinchRatio(landmarks) {
   return size > 0 ? Math.hypot(thumb.x - index.x, thumb.y - index.y) / size : Infinity;
 }
 
+/**
+ * Hand pose from MediaPipe landmarks.
+ * pinch: thumb and index tips together; point: index finger only; walk: index and middle (a V);
+ * look: open palm. Pinch uses hysteresis so a held object is not dropped by jitter.
+ */
 export function poseOf(landmarks, pinching = false) {
   if (!landmarks) return null;
   if (pinchRatio(landmarks) < (pinching ? PINCH_HOLD : PINCH_START)) return 'pinch';
@@ -38,7 +43,8 @@ export function poseOf(landmarks, pinching = false) {
   const distance = (i) => Math.hypot(landmarks[i].x - wrist.x, landmarks[i].y - wrist.y);
   const [index, middle, ring, pinky] = FINGERS.map(([joint, tip]) => distance(tip) > 1.15 * distance(joint));
   if (index && middle && ring && pinky) return 'look';
-  if (index && !middle && !ring && !pinky) return 'forward';
+  if (index && middle && !ring && !pinky) return 'walk';
+  if (index && !middle && !ring && !pinky) return 'point';
   return null;
 }
 
@@ -48,16 +54,17 @@ export function cursorPoint(point, width, height) {
   return { x: scale(1 - point.x) * width, y: scale(point.y) * height };
 }
 
-const noHands = { mode: () => 'walk', objects: () => null, cursor: null, stage: null };
+const noHands = { objects: () => null, cursor: null, stage: null };
 
 export function gestureInput(viewer, camera, setStatus, hands = noHands, onSample = () => {}) {
   let pose = null;
   let stableFrames = 0;
   let palm = null;
-  let moving = false;
+  let walking = false;
   let cursor = null;
   let held = null;
   let hovered = null;
+  let grabTried = false;
   let releaseFrames = 0;
 
   function hideCursor() {
@@ -65,6 +72,11 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
     if (hands.cursor) hands.cursor.hidden = true;
     hovered = null;
     hands.objects()?.highlight(null);
+  }
+
+  function stopWalking() {
+    if (walking) viewer.setMoveInput(0, 0);
+    walking = false;
   }
 
   function release() {
@@ -82,8 +94,8 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
     stableFrames = 0;
     palm = null;
     releaseFrames = 0;
-    if (moving) viewer.setMoveInput(0, 0);
-    moving = false;
+    grabTried = false;
+    stopWalking();
     hideCursor();
     setStatus('Ready');
   }
@@ -102,7 +114,7 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
     return cursor;
   }
 
-  function point(landmarks, pinched) {
+  function aim(landmarks, pinched) {
     // While pinching, follow the point between thumb and index tips so the grip does not jump.
     const tip = pinched
       ? { x: (landmarks[4].x + landmarks[8].x) / 2, y: (landmarks[4].y + landmarks[8].y) / 2 }
@@ -110,55 +122,42 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
     return moveCursor(tip, pinched);
   }
 
-  function sampleMove(landmarks, detected) {
-    const objects = hands.objects();
-    if (held) {
-      if (detected === 'pinch') releaseFrames = 0;
-      else if (++releaseFrames >= RELEASE_FRAMES) {
-        release();
-        pose = detected;
-        stableFrames = 0;
-        hideCursor();
-        return;
-      }
-      const at = point(landmarks, true);
-      if (at) objects?.dragTo(at.x, at.y);
-      setStatus(`Holding ${held.label} · open fingers to set down`);
-      return;
-    }
-    if (detected !== pose) {
+  function carry(landmarks, detected) {
+    if (detected === 'pinch') releaseFrames = 0;
+    else if (++releaseFrames >= RELEASE_FRAMES) {
+      release();
       pose = detected;
       stableFrames = 0;
-      palm = null;
-      if (pose !== 'forward' && pose !== 'pinch') hideCursor();
-    }
-    if (!pose) {
-      setStatus('Ready');
+      grabTried = false;
+      if (pose !== 'point') hideCursor();
       return;
     }
-    if (pose === 'forward' || pose === 'pinch') {
-      const at = point(landmarks, pose === 'pinch');
-      if (!at || !objects) return;
-      if (pose === 'forward') {
-        hovered = objects.nearest(at.x, at.y);
-        objects.highlight(hovered);
-        setStatus(hovered ? `Pointing at ${hovered.label} · pinch to pick up` : 'Pointing · aim at an object');
-        return;
-      }
-      if (++stableFrames < 2) return;
-      const target = hovered ?? objects.nearest(at.x, at.y);
-      if (target && objects.grab(target, at.x, at.y)) {
-        held = target;
-        releaseFrames = 0;
-        onSample({ action: 'grab', object: target.label });
-        setStatus(`Holding ${held.label} · open fingers to set down`);
-      } else {
-        setStatus('Nothing to pick up here');
-      }
-      return;
+    const at = aim(landmarks, true);
+    if (at) hands.objects()?.dragTo(at.x, at.y);
+    setStatus(`Holding ${held.label} · open fingers to set down`);
+  }
+
+  function pointAt(at) {
+    const objects = hands.objects();
+    hovered = at && objects ? objects.nearest(at.x, at.y) : null;
+    objects?.highlight(hovered);
+    if (hovered) setStatus(`Pointing at ${hovered.label} · pinch to pick up`);
+    else if (objects) setStatus('Pointing · aim at an object');
+    else setStatus('Pointing · this room has no movable objects');
+  }
+
+  function tryGrab(at) {
+    const objects = hands.objects();
+    grabTried = true;
+    const target = at && objects ? (hovered ?? objects.nearest(at.x, at.y)) : null;
+    if (target && objects.grab(target, at.x, at.y)) {
+      held = target;
+      releaseFrames = 0;
+      onSample({ action: 'grab', object: target.label });
+      setStatus(`Holding ${held.label} · open fingers to set down`);
+    } else {
+      setStatus(objects ? 'Nothing to pick up here · point at an object first' : 'This room has no movable objects');
     }
-    if (++stableFrames < 3) return;
-    look(landmarks);
   }
 
   function look(landmarks) {
@@ -184,38 +183,38 @@ export function gestureInput(viewer, camera, setStatus, hands = noHands, onSampl
   }
 
   function sample(landmarks) {
-    const mode = hands.mode();
     const detected = poseOf(landmarks, Boolean(held));
-    if (mode === 'move' && hands.objects()) {
-      if (moving) {
-        viewer.setMoveInput(0, 0);
-        moving = false;
-      }
-      sampleMove(landmarks, detected);
+    if (held) {
+      carry(landmarks, detected);
     } else {
-      if (held || cursor) {
-        release();
-        hideCursor();
+      if (detected !== pose) {
+        pose = detected;
+        stableFrames = 0;
+        palm = null;
+        grabTried = false;
+        if (pose !== 'walk') stopWalking();
+        if (pose !== 'point' && pose !== 'pinch') hideCursor();
       }
-      const walkPose = detected === 'pinch' ? null : detected;
-      if (walkPose !== pose) {
-        clear();
-        pose = walkPose;
-      }
-      if (pose && ++stableFrames >= 3) {
-        if (pose === 'forward') {
-          if (!moving) {
-            viewer.setMoveInput(0, FORWARD_INPUT);
-            moving = true;
-            setStatus('Moving forward');
-          }
-        } else {
-          look(landmarks);
+      stableFrames += 1;
+      if (pose === 'point') {
+        pointAt(aim(landmarks, false));
+      } else if (pose === 'pinch') {
+        const at = aim(landmarks, true);
+        if (stableFrames >= 2 && !grabTried) tryGrab(at);
+      } else if (pose === 'walk') {
+        if (stableFrames >= 3 && !walking) {
+          viewer.setMoveInput(0, FORWARD_INPUT);
+          walking = true;
+          setStatus('Walking forward');
         }
+      } else if (pose === 'look') {
+        if (stableFrames >= 3) look(landmarks);
+      } else {
+        setStatus('Ready');
       }
     }
     onSample({
-      mode, pose: detected, pinch: Number.isFinite(pinchRatio(landmarks)) ? +pinchRatio(landmarks).toFixed(3) : null,
+      pose: detected, pinch: Number.isFinite(pinchRatio(landmarks)) ? +pinchRatio(landmarks).toFixed(3) : null,
       cursor: cursor ? [Math.round(cursor.x), Math.round(cursor.y)] : null,
       hovered: hovered?.label ?? null, held: held?.label ?? null,
       landmarks: landmarks ? landmarks.map(({ x, y, z }) => [+x.toFixed(4), +y.toFixed(4), +z.toFixed(4)]) : null,

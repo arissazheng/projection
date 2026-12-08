@@ -15,8 +15,6 @@ const fullscreenButton = document.querySelector('#fullscreen-button');
 const cameraInset = document.querySelector('#camera-inset');
 const gestureVideo = document.querySelector('#gesture-video');
 const gestureStatus = document.querySelector('#gesture-status');
-const gestureHelp = document.querySelector('#gesture-help');
-const handModeButton = document.querySelector('#hand-mode-button');
 const handCursor = document.querySelector('#hand-cursor');
 const recordButton = document.querySelector('#record-button');
 const importDialog = document.querySelector('#import-dialog');
@@ -36,28 +34,10 @@ let viewer;
 let gestureSession;
 let sceneSession;
 let objectHands = null;
-let handMode = 'walk';
 let recording = null;
-
-const HELP = {
-  walk: 'Open palm to look <span>·</span> Index finger to move',
-  move: 'Point to aim <span>·</span> Pinch to pick up <span>·</span> Open fingers to drop <span>·</span> Open palm to look',
-};
 
 function logEvent(type, data) {
   recording?.log(type, data);
-}
-
-function setHandMode(mode) {
-  handMode = mode;
-  handModeButton.setAttribute('aria-pressed', String(mode === 'move'));
-  gestureHelp.innerHTML = HELP[mode];
-  logEvent('hand-mode', { mode });
-}
-
-function updateHandModeButton() {
-  handModeButton.hidden = !(gestureSession && objectHands);
-  if (handModeButton.hidden && handMode === 'move') setHandMode('walk');
 }
 
 function stopGestures(notice = '') {
@@ -69,7 +49,6 @@ function stopGestures(notice = '') {
   cameraInset.hidden = true;
   handCursor.hidden = true;
   viewerNotice.textContent = notice;
-  updateHandModeButton();
 }
 
 function showScene(scene) {
@@ -154,7 +133,6 @@ async function showObjects(handle, url, signal) {
     });
     if (!signal.aborted && hands) {
       objectHands = hands;
-      updateHandModeButton();
     }
     if (!signal.aborted && viewerNotice.textContent === loadingMessage) viewerNotice.textContent = '';
   } catch (error) {
@@ -282,7 +260,6 @@ gestureButton.addEventListener('click', async () => {
   gestureStatus.textContent = 'Starting camera…';
   cameraInset.hidden = false;
   gestureButton.setAttribute('aria-expanded', 'true');
-  updateHandModeButton();
   logEvent('gestures', { enabled: true });
   try {
     await startGestures({
@@ -291,15 +268,13 @@ gestureButton.addEventListener('click', async () => {
       status: gestureStatus,
       signal: session.signal,
       onError: stopGestures,
-      hands: { mode: () => handMode, objects: () => objectHands, cursor: handCursor, stage },
+      hands: { objects: () => objectHands, cursor: handCursor, stage },
       onSample: (sample) => logEvent('hand', sample),
     });
   } catch (error) {
     if (!session.signal.aborted) stopGestures(error.message);
   }
 });
-
-handModeButton.addEventListener('click', () => setHandMode(handMode === 'move' ? 'walk' : 'move'));
 
 function recordingStopped(id, error) {
   recording = null;
@@ -327,7 +302,7 @@ recordButton.addEventListener('click', async () => {
   try {
     recording = await startRecording({
       webcam: () => gestureVideo.srcObject,
-      describe: () => ({ scene: currentScene?.title ?? null, handMode, gestures: Boolean(gestureSession) }),
+      describe: () => ({ scene: currentScene?.title ?? null, objects: Boolean(objectHands), gestures: Boolean(gestureSession) }),
       onStop: (id, error) => recording && recordingStopped(id, error),
     });
     recordButton.textContent = 'Stop recording';

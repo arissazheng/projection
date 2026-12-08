@@ -144,7 +144,6 @@ select { max-width: min(16rem, 49vw); }
 }
 #record-button[aria-pressed="true"] { background: #b3261e; border-color: #b3261e; color: #fff; }
 #record-button[aria-pressed="true"]::before { content: "● "; }
-#hand-mode-button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #252a18; }
 
 .view-status {
   display: grid;
