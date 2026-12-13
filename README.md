@@ -76,6 +76,8 @@ python3 -m room_explorer.segment .room-explorer/exports/my-room --prompts "mug, 
 
 Training writes `scene.ply`, `settings.json`, and the aligned views in `work/`. Segmentation adds an `objects/` folder containing the movable objects and background. The [Colab notebook](notebooks/room_explorer.ipynb) runs the same commands on a GPU runtime and can download the viewer files as a ZIP.
 
+For a room built from several captures (a main video plus clips added with **Add clips to**), pass every video with the main one first, or the room's saved frames with `--frames .room-explorer/scenes/<id>/frames`. [`room_explorer_multi_video.ipynb`](notebooks/room_explorer_multi_video.ipynb) runs this on Colab from a frames ZIP or the videos in a Drive folder, saving each step to Drive.
+
 To view the result on your Mac, extract the ZIP and register the folder containing `scene.ply` and `settings.json`. The new room appears in your scene menu when you refresh.
 
 ```bash

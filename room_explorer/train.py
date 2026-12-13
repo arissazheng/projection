@@ -203,8 +203,24 @@ def train(training: Path, output: Path, steps: int, sh_degree: int = 3, max_spla
 
 # ---------------------------------------------------------------- full pipeline
 
-def build_scene(paths: list[Path], output: Path, steps: int, *, align_only: bool) -> None:
-    kind = rr.input_kind(paths)
+def capture_plan(paths: list[Path], frames: Path | None) -> tuple[str, Path | list[Path] | None, list[Path]]:
+    """Decide how to read the inputs: one capture (kind 'video' or 'photos'), or several captures
+    ('captures'), the way Room Explorer builds a room with added clips.
+
+    Returns (kind, base, clips). For several captures, base is a saved frames folder or the first
+    video, and clips are the remaining videos."""
+    if frames is not None:
+        if not frames.is_dir() or not any(folder.is_dir() for folder in frames.iterdir()):
+            raise ValueError(f'{frames} must be a frames folder from Room Explorer, with one subfolder per capture.')
+        return 'captures', frames, paths
+    if len(paths) > 1 and all(path.suffix.lower() in rr.VIDEO_EXTENSIONS for path in paths):
+        return 'captures', [paths[0]], paths[1:]
+    return rr.input_kind(paths), None, []
+
+
+def build_scene(paths: list[Path], output: Path, steps: int, *, align_only: bool,
+                frames: Path | None = None) -> None:
+    kind, base, clips = capture_plan(paths, frames)
     if output.exists():
         raise ValueError(f'Output already exists. Choose a new folder: {output}')
     if not align_only:
@@ -212,11 +228,12 @@ def build_scene(paths: list[Path], output: Path, steps: int, *, align_only: bool
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as temporary:
         run = Path(temporary) / 'room'
-        prepare_and_train(paths, run, kind, steps, align_only)
+        prepare_and_train(paths, run, kind, steps, align_only, base=base, clips=clips)
         run.rename(output)
 
 
-def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align_only: bool) -> None:
+def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align_only: bool,
+                      base: Path | list[Path] | None = None, clips: list[Path] = ()) -> None:
     work = run / 'work'
     dataset = work / 'dataset'
     dataset.mkdir(parents=True)
@@ -226,8 +243,12 @@ def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align
     def report(state, message):
         log(f'{state}: {message}')
 
-    report('preparing', 'Extracting video frames…' if kind == 'video' else 'Preparing photos…')
-    count = rr.prepare_images(paths, kind, dataset / 'images')
+    if kind == 'captures':
+        report('preparing', 'Preparing the frames of every capture…')
+        count = rr.prepare_captures(base, list(clips), dataset / 'images')
+    else:
+        report('preparing', 'Extracting video frames…' if kind == 'video' else 'Preparing photos…')
+        count = rr.prepare_images(paths, kind, dataset / 'images')
     log(f'{count} frames ready')
     model = rr.align_images(dataset, dataset / 'images', kind, count, report)
     log(f'COLMAP aligned {model.num_reg_images()} of {count} images, {model.num_points3D()} points')
@@ -253,16 +274,23 @@ def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('inputs', type=Path, nargs='+', help='One video or 12–500 photos')
+    parser.add_argument('inputs', type=Path, nargs='*',
+                        help='One video, 12–500 photos, or several videos of the same room (main video first)')
+    parser.add_argument('--frames', type=Path,
+                        help='Frames folder of a Room Explorer room (.room-explorer/scenes/<id>/frames); '
+                             'any videos given are added as clips')
     parser.add_argument('--output', type=Path, required=True, help='New folder for the room and its aligned views')
     parser.add_argument('--steps', type=int, default=7000)
     parser.add_argument('--align-only', action='store_true')
     args = parser.parse_args()
     if args.steps < 1:
         parser.error('--steps must be positive')
+    if not args.inputs and not args.frames:
+        parser.error('Give a capture or --frames.')
+    frames = args.frames.expanduser().resolve() if args.frames else None
     output = args.output.expanduser().resolve()
     try:
-        build_scene(args.inputs, output, args.steps, align_only=args.align_only)
+        build_scene(args.inputs, output, args.steps, align_only=args.align_only, frames=frames)
     except ValueError as error:
         parser.error(str(error))
     log(f'Output saved to {output}')

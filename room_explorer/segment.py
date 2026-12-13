@@ -30,6 +30,15 @@ DEFAULT_PROMPTS = ('mug, cup, bottle, bowl, plate, book, laptop, keyboard, phone
 
 # ---------------------------------------------------------------- SAM 3
 
+def resize_nearest(image: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """Nearest-neighbour resize to (h, w). Rooms built from several captures can have frames whose
+    undistorted sizes differ slightly, while SAM 3 needs one size per video window."""
+    h, w = size
+    rows = np.minimum((np.arange(h) + 0.5) * image.shape[0] / h, image.shape[0] - 1).astype(int)
+    cols = np.minimum((np.arange(w) + 0.5) * image.shape[1] / w, image.shape[1] - 1).astype(int)
+    return image[rows][:, cols]
+
+
 def run_sam3(frames: list[np.ndarray], prompts: list[str], dtype_name: str, window: int = 40, overlap: int = 8):
     """Segment in overlapping windows (flat GPU memory). Returns per-frame int32 label maps (-1 = none),
     per-track info, and 2D-overlap merge pairs (same object seen twice, within or across windows)."""
@@ -51,7 +60,8 @@ def run_sam3(frames: list[np.ndarray], prompts: list[str], dtype_name: str, wind
     for wi, start in enumerate(starts):
         end = min(start + window, n)
         base = wi * 100000  # keeps track ids unique across windows
-        session = processor.init_video_session(video=np.stack(frames[start:end]), inference_device='cuda',
+        clip = [f if f.shape[:2] == (h, w) else resize_nearest(f, (h, w)) for f in frames[start:end]]
+        session = processor.init_video_session(video=np.stack(clip), inference_device='cuda',
                                                processing_device='cpu', video_storage_device='cpu', dtype=dtype)
         session = processor.add_text_prompt(inference_session=session, text=prompts)
         local: dict[int, np.ndarray] = {}
@@ -95,7 +105,9 @@ def run_sam3(frames: list[np.ndarray], prompts: list[str], dtype_name: str, wind
                             if iou[a, b] > 0.5:
                                 key = (min(ids[a], ids[b]), max(ids[a], ids[b]))
                                 pair_iou[key] = max(pair_iou.get(key, 0.0), float(iou[a, b]))
-                local[i] = labels.cpu().numpy()
+                labels = labels.cpu().numpy()
+                # Back to this frame's own size, so voting projects with its own camera.
+                local[i] = labels if frames[i].shape[:2] == (h, w) else resize_nearest(labels, frames[i].shape[:2])
                 if i % 20 == 0:
                     log(f'SAM 3 frame {i + 1}/{n} (window {wi + 1}/{len(starts)}): {len(ids)} objects visible, {len(tracks)} tracks so far')
         del session
@@ -113,7 +125,7 @@ def run_sam3(frames: list[np.ndarray], prompts: list[str], dtype_name: str, wind
     torch.cuda.empty_cache()
     for i, m in enumerate(label_maps):
         if m is None:
-            label_maps[i] = np.full((h, w), -1, np.int32)
+            label_maps[i] = np.full(frames[i].shape[:2], -1, np.int32)
     return label_maps, tracks, pair_iou
 
 
