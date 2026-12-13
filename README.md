@@ -40,6 +40,8 @@ In a room with movable objects, hold an open palm beside your body, center the r
 2. Choose **Upload capture**, select one video or 12–500 overlapping photos, and click **Build walkthrough**.
 3. Leave the server running during reconstruction. When the build finishes, select the new room from the list.
 
+To sharpen parts of a room you already built, film short clips of those areas, click **Upload capture**, and under **Build** pick **Add clips to** followed by the room. Start each clip on a view the original capture also saw, then move in slowly and sideways. The room is rebuilt from its earlier frames plus the clips (up to 60 frames per clip) as a new room, and the original is kept. Builds keep their frames in `<scene>/frames/`, one folder per capture; rooms built before this need their original video added too.
+
 Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--steps 2000` for a quicker build or `--steps 10000` for a longer training run. Sparse coverage can smear as you explore, and the camera can pass through surfaces.
 
 ## Segmentation and object movement

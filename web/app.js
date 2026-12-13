@@ -30,6 +30,16 @@ const importForm = document.querySelector('#import-form');
 const buildButton = document.querySelector('#build-button');
 const cancelImport = document.querySelector('#close-import');
 const importStatus = document.querySelector('#import-status');
+const addTo = document.querySelector('#add-to');
+const addToHint = document.querySelector('#add-to-hint');
+const filesInput = document.querySelector('#files');
+const filesLabel = document.querySelector('#files-label');
+const captureHint = document.querySelector('#capture-hint');
+const sourceField = document.querySelector('#source-field');
+const sourceInput = document.querySelector('#source');
+const titleInput = document.querySelector('#title');
+const CAPTURE_TYPES = filesInput.accept;
+const VIDEO_TYPES = '.mov,.mp4,.m4v,.avi,.mkv,.webm';
 
 let readyScenes = [];
 let readySnapshot = '';
@@ -334,7 +344,37 @@ window.addEventListener('popstate', applyRoute);
 document.querySelector('#rooms-button').addEventListener('click', backToLibrary);
 document.querySelector('#projector-exit').addEventListener('click', backToLibrary);
 
+// Rooms that clips can be added to, by id.
+function clipTargets() {
+  return new Map(readyScenes.filter(({ canAddClips }) => canAddClips).map((scene) => [scene.id, scene]));
+}
+
+function updateImportMode() {
+  const target = clipTargets().get(addTo.value);
+  addToHint.hidden = !target;
+  filesLabel.textContent = target ? 'Clips to add' : 'Video or photos';
+  filesInput.accept = target ? VIDEO_TYPES : CAPTURE_TYPES;
+  captureHint.textContent = target
+    ? 'Short videos of the areas to sharpen. Start each clip on a view the original capture also saw, then move in slowly.'
+    : 'Choose one video or 12–500 overlapping photos of the same room.';
+  const needsSource = Boolean(target && !target.hasFrames);
+  sourceField.hidden = !needsSource;
+  sourceInput.disabled = !needsSource;
+  sourceInput.required = needsSource;
+  titleInput.placeholder = target ? `${target.title} + clips` : 'Living room';
+}
+
+addTo.addEventListener('change', updateImportMode);
+
 document.querySelector('#import-button').addEventListener('click', () => {
+  const targets = [...clipTargets().values()];
+  addTo.replaceChildren(new Option('A new room', ''),
+    ...targets.map(({ id, title }) => new Option(`Add clips to ${title}`, id)));
+  // Offer the room being viewed first.
+  const viewed = targets.find(({ url }) => url === currentScene?.url);
+  addTo.value = '';
+  if (viewed) addTo.options[targets.indexOf(viewed) + 1].text += ' (open now)';
+  updateImportMode();
   importDialog.showModal();
 });
 cancelImport.addEventListener('click', () => importDialog.close());
@@ -357,12 +397,14 @@ importForm.addEventListener('submit', async (event) => {
   importStatus.className = 'hint';
   importStatus.textContent = 'Uploading capture…';
   try {
-    const response = await fetch('/api/scenes', { method: 'POST', body: new FormData(importForm) });
+    const url = addTo.value ? `/api/scenes/${encodeURIComponent(addTo.value)}/clips` : '/api/scenes';
+    const response = await fetch(url, { method: 'POST', body: new FormData(importForm) });
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
       throw new Error(result.error || `The upload failed (HTTP ${response.status}).`);
     }
     importForm.reset();
+    updateImportMode();
     importDialog.close();
     await refreshScenes();
   } catch (error) {

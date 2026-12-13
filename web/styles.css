@@ -297,6 +297,16 @@ form input {
   color: inherit;
 }
 input[type="file"] { font-size: .9rem; }
+#add-to {
+  width: 100%;
+  padding: .5rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  background: #171a16;
+  color: inherit;
+}
+.field { display: grid; gap: .55rem; }
+.field[hidden] { display: none; }
 input::file-selector-button {
   margin-right: .5rem;
   padding: .35rem .55rem;

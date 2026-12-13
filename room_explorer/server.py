@@ -14,11 +14,14 @@ from uuid import UUID, uuid4
 
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
 
-from .reconstruction import DEFAULT_STEPS, REPO, TOOLS, WORKSPACE, input_kind, reconstruct
+from .reconstruction import (DEFAULT_STEPS, REPO, TOOLS, VIDEO_EXTENSIONS, WORKSPACE, input_kind, reconstruct,
+                             reconstruct_with_clips, save_frames)
 from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_FILLED, write_viewer_settings
 
 
 JOBS = WORKSPACE / 'scenes'
+# Prepared frames of a build, one folder per capture, kept so clips can be added later.
+FRAMES = 'frames'
 VIEWER = REPO / 'web'
 SUPERSPLAT = TOOLS / 'supersplat' / 'package' / 'public'
 MEDIAPIPE = TOOLS / 'mediapipe'
@@ -130,7 +133,9 @@ def import_scene(source: Path) -> str:
     return scene.name
 
 
-def run_scene(scene: Path, base: dict, paths: list[Path], steps: int) -> None:
+def run_scene(scene: Path, base: dict, paths: list[Path], steps: int,
+              clips: list[Path] | None = None, source: Path | list[Path] | None = None) -> None:
+    """Build a room from an upload, or, with clips, rebuild an existing room from its source plus the clips."""
     def report(state: str, message: str) -> None:
         write_status(scene, {**base, 'state': state, 'message': message})
 
@@ -138,8 +143,19 @@ def run_scene(scene: Path, base: dict, paths: list[Path], steps: int) -> None:
         with TemporaryDirectory(dir=scene) as workspace:
             work = Path(workspace)
             result = work / 'result'
-            camera, registered, count = reconstruct(paths, work / 'dataset', result, steps, report)
+            if clips:
+                kind = 'captures'
+                camera, registered, count = reconstruct_with_clips(
+                    source, clips, work / 'dataset', result, steps, report)
+            else:
+                kind = input_kind(paths)
+                camera, registered, count = reconstruct(paths, work / 'dataset', result, steps, report)
             publish_scene(scene, base, result, camera, registered, count)
+            # Keep the frames so more clips can be added to this room later.
+            try:
+                save_frames(work / 'dataset', kind, scene / FRAMES)
+            except OSError:
+                LOG.exception('Could not keep the frames of %s', scene.name)
     except ValueError as error:
         report('failed', str(error))
     except Exception:
@@ -161,6 +177,9 @@ def create_app(steps: int) -> Flask:
             status.update(state='failed', message='Processing was interrupted. Import the capture again.')
         if status['state'] == 'ready':
             status['url'] = url_for('open_scene', scene_id=scene.name)
+            if scene.name not in BUNDLED_ROOMS:
+                status['canAddClips'] = True
+                status['hasFrames'] = (scene / FRAMES).is_dir()
             if object_scene_available(scene / 'result'):
                 status['objects'] = True
         return status
@@ -188,33 +207,24 @@ def create_app(steps: int) -> Flask:
             })
         return jsonify(scenes)
 
-    @app.post('/api/scenes')
-    def upload_scene():
+    def same_origin() -> None:
         origin = request.headers.get('Origin')
         if origin and origin != request.host_url.rstrip('/'):
             abort(403)
-        uploads = request.files.getlist('files')
-        filenames = [Path(upload.filename or '').name for upload in uploads]
-        try:
-            kind = input_kind(filenames)
-        except ValueError as error:
-            return jsonify(error=str(error)), 400
-        title = request.form.get('title', '').strip()
-        if not title:
-            title = Path(filenames[0]).stem if kind == 'video' else 'Room photos'
-        scene, base = create_scene(title[:80])
 
+    def submit(scene: Path, base: dict, uploads: list, build) -> None:
+        """Save (file, name) uploads into the scene, then queue build(saved_paths)."""
         # Only this job owns its upload directory. Clean it up after processing.
         intake = TemporaryDirectory(dir=scene, prefix='upload-')
         try:
-            paths = []
-            for index, (upload, filename) in enumerate(zip(uploads, filenames), start=1):
+            saved = []
+            for index, (upload, filename) in enumerate(uploads, start=1):
                 path = Path(intake.name) / f'{index:05d}{Path(filename).suffix.lower()}'
                 upload.save(path)
-                paths.append(path)
+                saved.append(path)
             active.add(scene.name)
             write_status(scene, {**base, 'state': 'queued', 'message': 'Waiting to reconstruct…'})
-            task = worker.submit(run_scene, scene, base, paths, steps)
+            task = worker.submit(build, saved)
         except Exception:
             active.discard(scene.name)
             intake.cleanup()
@@ -225,6 +235,72 @@ def create_app(steps: int) -> Flask:
             intake.cleanup()
 
         task.add_done_callback(finish)
+
+    @app.post('/api/scenes')
+    def upload_scene():
+        same_origin()
+        uploads = request.files.getlist('files')
+        filenames = [Path(upload.filename or '').name for upload in uploads]
+        try:
+            kind = input_kind(filenames)
+        except ValueError as error:
+            return jsonify(error=str(error)), 400
+        title = request.form.get('title', '').strip()
+        if not title:
+            title = Path(filenames[0]).stem if kind == 'video' else 'Room photos'
+        scene, base = create_scene(title[:80])
+        submit(scene, base, list(zip(uploads, filenames)), lambda paths: run_scene(scene, base, paths, steps))
+        return jsonify(scene_status(scene)), 202
+
+    @app.post('/api/scenes/<scene_id>/clips')
+    def add_clips(scene_id):
+        """Rebuild an existing room with added video clips, as a new room next to the original."""
+        same_origin()
+        try:
+            original = JOBS / str(UUID(scene_id))
+        except ValueError:
+            abort(404)
+        if not (original / 'status.json').is_file() or scene_id in BUNDLED_ROOMS:
+            abort(404)
+        status = json.loads((original / 'status.json').read_text(encoding='utf-8'))
+        if status.get('state') != 'ready':
+            return jsonify(error='Wait until this room has finished building.'), 400
+
+        clips = request.files.getlist('files')
+        clip_names = [Path(upload.filename or '').name for upload in clips]
+        if not clips or any(Path(name).suffix.lower() not in VIDEO_EXTENSIONS for name in clip_names):
+            return jsonify(error='Choose one or more video clips to add.'), 400
+        sources = [upload for upload in request.files.getlist('source') if upload.filename]
+        source_names = [Path(upload.filename).name for upload in sources]
+        saved_frames = original / FRAMES
+        if not saved_frames.is_dir():
+            if not sources:
+                return jsonify(error='This room was built before frames were kept. '
+                                     'Add its original video as well.'), 400
+            try:
+                input_kind(source_names)
+            except ValueError as error:
+                return jsonify(error=f'Original capture: {error}'), 400
+        else:
+            sources, source_names = [], []
+
+        added = len(clips)
+        title = request.form.get('title', '').strip() or \
+            f"{status['title']} + {added} clip{'s' if added > 1 else ''}"
+        scene, base = create_scene(title[:80])
+        base['addedTo'] = original.name
+        if sources:
+            # The original upload comes first, then the clips, in one upload folder.
+            uploads = list(zip(sources, source_names)) + list(zip(clips, clip_names))
+
+            def build(paths):
+                run_scene(scene, base, [], steps, clips=paths[len(sources):], source=paths[:len(sources)])
+        else:
+            uploads = list(zip(clips, clip_names))
+
+            def build(paths):
+                run_scene(scene, base, [], steps, clips=paths, source=saved_frames)
+        submit(scene, base, uploads, build)
         return jsonify(scene_status(scene)), 202
 
     @app.errorhandler(413)
