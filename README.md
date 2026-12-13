@@ -53,6 +53,7 @@ git lfs pull --include="examples/**"
 ```
 
 - **Andy's Kitchen** opens the reconstruction saved from `IMG_3049`, with its original starting camera.
+- **Arissa's Kitchen 6** opens Arissa's kitchen reconstruction, with its original starting camera.
 - **Jimmy segmentation test** opens the shared room with 19 segmented objects.
 - **Andy's Kitchen · Interactive** includes a lidded pot, electric kettle, utensil holder, paper towel roll, and oil bottle. With gestures enabled, center the ring on a nearby object and make a fist. Move your hand to carry the object, then open your palm to place it at its starting height. Losing hand tracking cancels the pickup.
 
