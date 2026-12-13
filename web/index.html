@@ -53,10 +53,21 @@
   <dialog id="import-dialog" aria-labelledby="import-heading">
     <form id="import-form">
       <h2 id="import-heading">Import a capture</h2>
-      <label for="files">Video or photos</label>
+      <label for="add-to">Build</label>
+      <select id="add-to" aria-describedby="add-to-hint">
+        <option value="">A new room</option>
+      </select>
+      <p id="add-to-hint" class="hint" hidden>Rebuilds the room from its earlier footage plus your clips, as a new room. The original stays as it is.</p>
+      <label id="files-label" for="files">Video or photos</label>
       <input id="files" type="file" name="files" multiple required aria-describedby="capture-hint"
              accept=".mov,.mp4,.m4v,.avi,.mkv,.webm,.jpg,.jpeg,.png,.webp,.heic,.heif,.tif,.tiff">
       <p id="capture-hint" class="hint">Choose one video or 12–500 overlapping photos of the same room.</p>
+      <div id="source-field" class="field" hidden>
+        <label for="source">Original video of this room</label>
+        <input id="source" type="file" name="source" multiple disabled aria-describedby="source-hint"
+               accept=".mov,.mp4,.m4v,.avi,.mkv,.webm,.jpg,.jpeg,.png,.webp,.heic,.heif,.tif,.tiff">
+        <p id="source-hint" class="hint">This room was built before its frames were kept, so it needs the video (or photos) it was made from.</p>
+      </div>
       <label for="title">Scene name <span class="hint">(optional)</span></label>
       <input id="title" name="title" type="text" maxlength="80" placeholder="Living room">
       <p id="import-status" role="status"></p>

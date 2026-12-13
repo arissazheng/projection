@@ -29,6 +29,9 @@ FRAME_SIZE = 1280
 TRAINING_IMAGE_SIZE = 960
 BRUSH_HEADER_BYTES = 16_387
 VIDEO_FRAME_LIMIT = 160
+# Frames kept from each clip added to an existing room. Clips are close-ups of a few areas,
+# so fewer frames each keep exhaustive matching across all captures affordable.
+CLIP_FRAME_LIMIT = 60
 DEFAULT_STEPS = 5000
 COLMAP_THREADS = min(8, os.cpu_count() or 1)
 # Decode this many candidate frames per kept frame, then keep the sharpest of each group.
@@ -84,7 +87,7 @@ def brush_binary() -> str:
     raise ValueError('Brush 0.3.0 is missing. Run setup.sh or set BRUSH_BIN.')
 
 
-def _extract_video_frames(video: Path, output: Path) -> None:
+def _extract_video_frames(video: Path, output: Path, limit: int = VIDEO_FRAME_LIMIT) -> None:
     frames = imageio_ffmpeg.read_frames(str(video))
     try:
         duration = float(next(frames).get('duration') or 0)
@@ -97,10 +100,10 @@ def _extract_video_frames(video: Path, output: Path) -> None:
 
     # Decode FRAME_OVERSAMPLE candidates per kept frame and keep the sharpest of each
     # consecutive group: same even coverage of the video, far fewer motion-blurred frames.
-    sample_rate = min(6, VIDEO_FRAME_LIMIT / duration)
-    candidates = output.parent / 'candidates'
+    sample_rate = min(6, limit / duration)
+    candidates = output.parent / f'{output.name}-candidates'
     candidates.mkdir()
-    limit = VIDEO_FRAME_LIMIT * FRAME_OVERSAMPLE
+    limit *= FRAME_OVERSAMPLE
     filters = (f'fps={sample_rate * FRAME_OVERSAMPLE:.8f},'
                f'scale={FRAME_SIZE}:{FRAME_SIZE}:force_original_aspect_ratio=decrease')
     command = [
@@ -158,7 +161,13 @@ def align_images(dataset: Path, images: Path, kind: str, count: int,
     device = pycolmap.Device.cpu
 
     report('features', f'Finding visual features in {count} images…')
-    camera_mode = pycolmap.CameraMode.SINGLE if kind == 'video' else pycolmap.CameraMode.AUTO
+    if kind == 'video':
+        camera_mode = pycolmap.CameraMode.SINGLE
+    elif kind == 'captures' and all(folder.name.endswith('-video') for folder in images.iterdir()):
+        # One camera per video: clips may be filmed in another orientation or zoom.
+        camera_mode = pycolmap.CameraMode.PER_FOLDER
+    else:
+        camera_mode = pycolmap.CameraMode.AUTO
     with timed('features'):
         pycolmap.extract_features(database, images, camera_mode=camera_mode,
                                   extraction_options=extraction, device=device)
@@ -225,6 +234,16 @@ def align_images(dataset: Path, images: Path, kind: str, count: int,
             with timed('matching (exhaustive)'):
                 pycolmap.match_exhaustive(database, matching, device=device)
             model = better(model, map_views())
+    elif kind == 'captures':
+        # Sequential matching links frames within each video. Exhaustive matching is what
+        # ties the added clips to the frames of the original capture.
+        with timed('matching (sequential)'):
+            pairing = pycolmap.SequentialPairingOptions(overlap=SEQUENTIAL_OVERLAP)
+            pycolmap.match_sequential(database, matching, pairing, device=device)
+        report('matching', 'Matching the added clips to the rest of the room…')
+        with timed('matching (exhaustive)'):
+            pycolmap.match_exhaustive(database, matching, device=device)
+        model = map_views()
     else:
         with timed('matching (exhaustive)'):
             pycolmap.match_exhaustive(database, matching, device=device)
@@ -304,7 +323,7 @@ def prepare_training_data(model: pycolmap.Reconstruction, images: Path,
         undistorted.deregister_frame(frame_id)
 
     # Brush 0.3.0 reads a fixed-size header chunk. JPEG readers ignore padding after the end marker.
-    for photo in (training / 'images').glob('*.jpg'):
+    for photo in (training / 'images').rglob('*.jpg'):
         missing = BRUSH_HEADER_BYTES - photo.stat().st_size
         if missing > 0:
             with photo.open('ab') as stream:
@@ -334,15 +353,75 @@ def train_splat(brush: str, training_input: Path, output: Path, steps: int, regi
         raise ValueError('Brush could not train the scene. Check the terminal for details.')
 
 
+def capture_folder(index: int, kind: str) -> str:
+    """Name of one capture's frame folder. Folders sort in capture order, so the first capture
+    still provides the start camera, and the suffix records how its frames were made."""
+    return f'{index:02d}-{kind}'
+
+
+def prepare_captures(base: Path | list[Path], clips: list[Path], images: Path) -> int:
+    """Lay out the frames of an existing room plus added clips, one folder per capture.
+
+    base is either the saved frames folder of an earlier build or that room's original upload.
+    """
+    images.mkdir()
+    if isinstance(base, Path):
+        folders = sorted(folder for folder in base.iterdir() if folder.is_dir())
+        if not folders:
+            raise ValueError('The saved frames of this room are missing. Add its original video as well.')
+        for folder in folders:
+            shutil.copytree(folder, images / folder.name)
+    else:
+        kind = input_kind(base)
+        folders = [images / capture_folder(1, kind)]
+        prepare_images(base, kind, folders[0])
+    first = int(folders[-1].name.split('-')[0]) + 1
+    for index, clip in enumerate(clips, start=first):
+        if Path(clip).suffix.lower() not in VIDEO_EXTENSIONS:
+            raise ValueError('Add clips as video files.')
+        output = images / capture_folder(index, 'video')
+        output.mkdir()
+        _extract_video_frames(clip, output, CLIP_FRAME_LIMIT)
+        if not any(output.glob('*.jpg')):
+            raise ValueError(f'Could not extract frames from clip {index - first + 1}.')
+    return sum(1 for _ in images.rglob('*.jpg'))
+
+
+def save_frames(dataset: Path, kind: str, destination: Path) -> None:
+    """Keep a build's prepared frames, one folder per capture, so clips can be added later."""
+    images = dataset / 'images'
+    if kind == 'captures':
+        images.rename(destination)
+    else:
+        destination.mkdir()
+        images.rename(destination / capture_folder(1, kind))
+
+
 def reconstruct(paths: list[Path], dataset: Path, output: Path, steps: int,
                 report: ProgressCallback) -> tuple[dict, int, int]:
     kind = input_kind(paths)
-    brush = brush_binary()
     dataset.mkdir()
     images = dataset / 'images'
     report('preparing', 'Extracting video frames…' if kind == 'video' else 'Preparing photos…')
     with timed('frames'):
         count = prepare_images(paths, kind, images)
+    return _align_and_train(dataset, kind, count, output, steps, report)
+
+
+def reconstruct_with_clips(base: Path | list[Path], clips: list[Path], dataset: Path, output: Path, steps: int,
+                           report: ProgressCallback) -> tuple[dict, int, int]:
+    """Rebuild a room from its earlier frames (or original upload) plus added video clips."""
+    dataset.mkdir()
+    report('preparing', 'Extracting frames from the added clips…')
+    with timed('frames'):
+        count = prepare_captures(base, clips, dataset / 'images')
+    return _align_and_train(dataset, 'captures', count, output, steps, report)
+
+
+def _align_and_train(dataset: Path, kind: str, count: int, output: Path, steps: int,
+                     report: ProgressCallback) -> tuple[dict, int, int]:
+    brush = brush_binary()
+    images = dataset / 'images'
     model = align_images(dataset, images, kind, count, report)
     report('preparing', 'Correcting lens distortion in the aligned images…')
     with timed('undistort'):

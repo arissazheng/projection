@@ -35,6 +35,8 @@ To stay on the latest version of your branch without pulling by hand, start the 
 
 Moved objects can leave a partial copy behind (splats segmentation missed) and look see-through (rooms fit objects with faint splats). `python -m room_explorer.clean_objects <room>/objects` moves the missed splats into each object, thickens object opacity, and writes `*_clean.ply` files that the server prefers; the originals are kept. Andy's Kitchen · Interactive ships cleaned.
 
+To sharpen parts of a room you already built, film short clips of those areas, click **Import capture**, and pick **Add clips to <room>** under **Build**. Start each clip on a view the original capture also saw, then move in slowly and sideways. The room is rebuilt from its earlier frames plus the clips (up to 60 frames per clip) as a new room, and the original is kept. Builds keep their frames in `<scene>/frames/`, one folder per capture; rooms built before this need their original video added too.
+
 Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--steps 2000` for a quicker build or `--steps 10000` for a longer training run. Sparse coverage can smear as you explore, and the camera can pass through surfaces.
 
 ## Segmentation and object movement
