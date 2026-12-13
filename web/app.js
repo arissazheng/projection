@@ -1,4 +1,5 @@
 import { startGestures } from './gesture-controls.js';
+import { startRecording } from './session-recorder.js';
 import { attachObjects } from './movable-objects.js';
 import { bindNavigation, cameraControls } from './navigation.js';
 import { projectorMode } from './projector-mode.js';
@@ -18,6 +19,7 @@ const viewerBar = document.querySelector('#viewer-bar');
 const desktopTools = document.querySelector('#desktop-tools');
 const doneMoving = document.querySelector('#done-moving');
 const fullscreenButton = document.querySelector('#fullscreen-button');
+const recordButton = document.querySelector('#record-button');
 const cameraInset = document.querySelector('#camera-inset');
 const gestureVideo = document.querySelector('#gesture-video');
 const gestureStatus = document.querySelector('#gesture-status');
@@ -59,6 +61,11 @@ let projectorSession;
 let sceneSession;
 let movableObjects;
 let movingObject = false;
+let recording = null;
+
+function logEvent(type, data) {
+  recording?.log(type, data);
+}
 
 function updateViewerControls() {
   const ready = Boolean(navigation);
@@ -92,6 +99,7 @@ function setViewerNotice(message = '', error = false) {
 }
 
 function stopGestures() {
+  if (gestureSession) logEvent('gestures', { enabled: false });
   gestureSession?.abort();
   gestureSession = undefined;
 }
@@ -104,6 +112,7 @@ function stopProjector() {
 function showScene(scene, mode = 'keyboard') {
   currentScene = scene;
   viewMode = mode;
+  logEvent('scene', { scene: scene?.title ?? null, mode });
   stopProjector();
   stopGestures();
   sceneSession?.abort();
@@ -420,6 +429,7 @@ async function startCameraMode() {
   if (!navigation || gestureSession || viewMode !== 'gestures') return;
   const session = new AbortController();
   gestureSession = session;
+  logEvent('gestures', { enabled: true });
   gestureStatus.textContent = 'Starting camera…';
   updateViewerControls();
   function showCameraError(message) {
@@ -438,6 +448,7 @@ async function startCameraMode() {
       getObjects: () => movableObjects,
       setForward: navigation.setGestureForward,
       shouldPause: () => !viewer.state.inputEnabled || navigation.manualInput,
+      onSample: (sample) => logEvent('hand', sample),
     });
   } catch (error) {
     showCameraError(error.message);
@@ -488,6 +499,50 @@ function startViewMode() {
   updateViewerInput();
   updateViewerControls();
 }
+function recordingStopped(id, error) {
+  recording = null;
+  recordButton.disabled = false;
+  recordButton.textContent = 'Record';
+  recordButton.setAttribute('aria-pressed', 'false');
+  setViewerNotice(error
+    ? `Recording could not be saved: ${error.message}`
+    : `Recording saved to .room-explorer/recordings/${id}`, Boolean(error));
+}
+
+recordButton.addEventListener('click', async () => {
+  recordButton.disabled = true;
+  if (recording) {
+    recordButton.textContent = 'Saving…';
+    try {
+      const id = await recording.stop();
+      if (id) recordingStopped(id);
+    } catch (error) {
+      recordingStopped(null, error);
+    }
+    return;
+  }
+  try {
+    recording = await startRecording({
+      webcam: () => gestureVideo.srcObject,
+      describe: () => ({ scene: currentScene?.title ?? null, mode: viewMode, gestures: Boolean(gestureSession) }),
+      onStop: (id, error) => recording && recordingStopped(id, error),
+    });
+    recordButton.textContent = 'Stop recording';
+    recordButton.setAttribute('aria-pressed', 'true');
+    setViewerNotice();
+  } catch (error) {
+    recording = null;
+    setViewerNotice(error.name === 'NotAllowedError'
+      ? 'Recording needs permission to share the screen.'
+      : `Recording could not start: ${error.message}`, true);
+  } finally {
+    recordButton.disabled = false;
+  }
+});
+
+window.addEventListener('beforeunload', (event) => {
+  if (recording) event.preventDefault();
+});
 window.addEventListener('pagehide', () => {
   stopGestures();
   stopProjector();

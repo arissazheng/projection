@@ -19,6 +19,7 @@ Open the app, select a room on the left, then choose a view mode on the right. P
 - Press `R` to return to the starting view.
 - In **Camera gestures**, face the camera and allow camera access. Move an open palm to look around. Hold up just your index finger to move forward and lower it to stop.
 - Select **Fullscreen** to hide the browser chrome, or **Rooms** to choose another room or view mode.
+- Click **Record** to capture a session for debugging or a user study. The browser asks which screen or tab to share; choose this tab. Room Explorer records that screen, the webcam, and a log of room and mode changes plus every hand-tracking frame (pose, gesture status, landmarks). Click **Stop recording** and the files are saved in `.room-explorer/recordings/<date-time>/`. Summarize sessions with `python -m room_explorer.recording_summary .room-explorer/recordings/*`.
 
 ### Projector mode
 

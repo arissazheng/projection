@@ -330,3 +330,6 @@ input::file-selector-button {
 @media (prefers-reduced-motion: reduce) {
   #projector-settings { transition: none; }
 }
+
+#record-button[aria-pressed="true"] { background: #b3261e; border-color: #b3261e; color: #fff; }
+#record-button[aria-pressed="true"]::before { content: "● "; }

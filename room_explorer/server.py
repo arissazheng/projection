@@ -22,6 +22,8 @@ from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_FILLED, write_vie
 JOBS = WORKSPACE / 'scenes'
 # Prepared frames of a build, one folder per capture, kept so clips can be added later.
 FRAMES = 'frames'
+RECORDINGS = WORKSPACE / 'recordings'
+RECORDING_FILES = {'screen.webm', 'screen.mp4', 'webcam.webm', 'webcam.mp4', 'events.jsonl', 'session.json'}
 VIEWER = REPO / 'web'
 SUPERSPLAT = TOOLS / 'supersplat' / 'package' / 'public'
 MEDIAPIPE = TOOLS / 'mediapipe'
@@ -302,6 +304,26 @@ def create_app(steps: int) -> Flask:
                 run_scene(scene, base, [], steps, clips=paths, source=saved_frames)
         submit(scene, base, uploads, build)
         return jsonify(scene_status(scene)), 202
+
+    @app.post('/api/recordings')
+    def create_recording():
+        same_origin()
+        recording_id = f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{uuid4().hex[:6]}"
+        (RECORDINGS / recording_id).mkdir(parents=True)
+        return jsonify(id=recording_id), 201
+
+    @app.put('/api/recordings/<recording_id>/<filename>')
+    def save_recording_file(recording_id, filename):
+        same_origin()
+        folder = RECORDINGS / recording_id
+        if filename not in RECORDING_FILES or folder.parent != RECORDINGS or not folder.is_dir():
+            abort(404)
+        temporary = folder / f'.{filename}.part'
+        with temporary.open('wb') as out:
+            shutil.copyfileobj(request.stream, out, length=1 << 20)
+        temporary.replace(folder / filename)
+        LOG.info('Saved recording %s', folder / filename)
+        return jsonify(path=str(folder / filename)), 201
 
     @app.errorhandler(413)
     def upload_too_large(_):

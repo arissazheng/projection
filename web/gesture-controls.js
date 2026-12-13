@@ -86,7 +86,8 @@ export function gestureInput(setForward, camera, setStatus, getObjects) {
   return { sample, clear };
 }
 
-export async function startGestures({ camera, video, status, signal, onError, getObjects, setForward, shouldPause }) {
+export async function startGestures({ camera, video, status, signal, onError, getObjects, setForward, shouldPause,
+                                     onSample = () => {} }) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('Open the walkthrough on localhost in a browser with camera access.');
   }
@@ -153,7 +154,13 @@ export async function startGestures({ camera, video, status, signal, onError, ge
       input.clear('Tracking paused');
     } else if (video.readyState >= 2 && video.currentTime !== lastVideoTime && now - lastFrame >= FRAME_INTERVAL_MS) {
       try {
-        input.sample(landmarker.detectForVideo(video, now).landmarks[0]);
+        const landmarks = landmarker.detectForVideo(video, now).landmarks[0];
+        input.sample(landmarks);
+        // One log entry per tracked frame, for session recordings.
+        onSample({
+          pose: poseOf(landmarks), status: status.textContent,
+          landmarks: landmarks ? landmarks.map(({ x, y, z }) => [+x.toFixed(4), +y.toFixed(4), +z.toFixed(4)]) : null,
+        });
       } catch (error) {
         console.error(error);
         onError('Hand tracking stopped.');
