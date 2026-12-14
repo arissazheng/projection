@@ -264,7 +264,7 @@ roomPreview.addEventListener('error', () => { roomPreview.hidden = true; });
 function selectRoom(room) {
   selectedRoom = room;
   roomTitle.textContent = room.title;
-  roomMeta.textContent = room.objects ? 'Drag the dots or grab with your hand to move things around.' : 'Walk around and take a look.';
+  roomMeta.textContent = room.objects ? 'Has movable objects. Drag their dots, or grab them with your hand.' : 'Walk around and take a look.';
   for (const button of roomList.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.room === room.url));
   }
@@ -624,3 +624,11 @@ window.addEventListener('pageshow', (event) => {
 
 applyRoute();
 refreshScenes();
+
+// Taskbar clock on the home page.
+const clock = document.querySelector('#clock');
+function tick() {
+  if (clock) clock.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+tick();
+setInterval(tick, 15000);

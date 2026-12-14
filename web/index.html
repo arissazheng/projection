@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#bfe6ff">
+  <meta name="theme-color" content="#1f7f80">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Istok+Web:ital,wght@0,400;0,700;1,400&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Pixelify+Sans:wght@500;700&display=swap">
   <title>Room Explorer</title>
   <link rel="stylesheet" href="/splat-viewer/index.css">
   <link rel="stylesheet" href="/viewer/styles.css">
@@ -15,38 +15,49 @@
 <body>
   <main>
     <section id="landing" aria-labelledby="room-title">
-      <header class="site-bar page-width">
-        <div class="brand">Room Explorer</div>
-        <button id="import-button" class="tonal" type="button">Upload capture</button>
-      </header>
-      <div class="page-width landing-content">
-        <div class="hero">
-          <div class="hero-copy">
-            <div class="bubbles" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-            <p class="eyebrow">Walk in. Look around. Move things.</p>
-            <h1 id="room-title">Andy's Kitchen</h1>
-            <p id="room-meta" class="room-meta"></p>
-            <div class="room-intro">
-              <div id="view-modes" class="entry-actions">
-                <button id="enter-room" class="primary" type="button" disabled>Enter room</button>
+      <div class="desktop">
+        <div class="window main-window">
+          <div class="title-bar">
+            <span class="title-text">Room Explorer</span>
+            <span class="title-controls" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span>
+          </div>
+          <div class="toolbar">
+            <button id="import-button" type="button">Upload capture…</button>
+            <span class="toolbar-note">Walk in. Look around. Move things.</span>
+          </div>
+          <div class="window-body landing-content">
+            <nav class="rooms-panel" aria-labelledby="rooms-heading">
+              <h2 id="rooms-heading">rooms/</h2>
+              <ul id="room-list" class="room-list"></ul>
+              <ul id="builds" aria-label="Room builds" aria-live="polite" hidden></ul>
+            </nav>
+            <div class="hero">
+              <div id="preview-frame" class="room-preview">
+                <img id="room-preview" alt="" hidden>
               </div>
-              <p id="landing-status" role="status">Loading rooms…</p>
+              <div class="hero-copy">
+                <h1 id="room-title">Andy's Kitchen</h1>
+                <p id="room-meta" class="room-meta"></p>
+                <div class="room-intro">
+                  <div id="view-modes" class="entry-actions">
+                    <button id="enter-room" class="primary" type="button" disabled>Enter room ▶</button>
+                  </div>
+                  <p id="landing-status" role="status">Loading rooms…</p>
+                </div>
+              </div>
             </div>
           </div>
-          <div id="preview-frame" class="room-preview">
-            <img id="room-preview" alt="" hidden>
-          </div>
+          <div class="status-bar"><span>Ready</span><span>Drag dots or use your hand to move things</span></div>
         </div>
-        <nav class="rooms-panel" aria-labelledby="rooms-heading">
-          <h2 id="rooms-heading">Rooms</h2>
-          <ul id="room-list" class="room-list"></ul>
-          <ul id="builds" aria-label="Room builds" aria-live="polite" hidden></ul>
-        </nav>
       </div>
+      <footer class="taskbar">
+        <span class="task">Room Explorer</span>
+        <span id="clock" class="clock"></span>
+      </footer>
     </section>
 
     <section id="stage" aria-label="Room viewer" data-mode="gestures" hidden>
-      <header id="viewer-bar" class="viewer-bar">
+      <header id="viewer-bar" class="viewer-bar title-bar">
         <div class="viewer-room">
           <button id="home-button" class="icon-button" type="button" aria-label="Back to rooms" title="Back to rooms"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></button>
           <div class="viewer-title">
