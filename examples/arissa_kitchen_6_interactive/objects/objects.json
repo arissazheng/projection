@@ -1,0 +1,1369 @@
+{
+ "scene": "scene.ply",
+ "units": "scene units (camera path ~3 units; not meters)",
+ "prompts": [
+  "paper towel roll",
+  "electric kettle",
+  "coffee maker",
+  "rice cooker",
+  "toaster",
+  "bottle",
+  "dish soap",
+  "spray bottle",
+  "dish rack",
+  "plate",
+  "bowl",
+  "pot",
+  "knife",
+  "rubber glove",
+  "tea box",
+  "food container",
+  "cardboard box",
+  "trash can",
+  "floor mat",
+  "shoe",
+  "snack bag"
+ ],
+ "settings": {
+  "work": null,
+  "patch_surfaces": false,
+  "min_score": 0.6,
+  "min_frames": 3,
+  "min_views": 3,
+  "min_fraction": 0.5,
+  "min_splats": 100,
+  "depth_tol": 0.05,
+  "max_area_frac": 0.35,
+  "contain": 0.7,
+  "no_cache": false,
+  "window": 24,
+  "overlap": 6,
+  "precision": "float16"
+ },
+ "objects": [
+  {
+   "id": 0,
+   "label": "toaster",
+   "prompts": [
+    "coffee maker",
+    "toaster"
+   ],
+   "score": 0.912,
+   "splats": 2530,
+   "center": [
+    -0.0241,
+    0.6395,
+    2.8693
+   ],
+   "box_min": [
+    -0.0757,
+    0.5913,
+    2.7635
+   ],
+   "box_max": [
+    0.0425,
+    0.7014,
+    2.9771
+   ],
+   "frames_seen": 77,
+   "best_frame_index": 75,
+   "ply": "object_00_toaster.ply",
+   "sam3_track_ids": [
+    2,
+    500013,
+    400001,
+    400019,
+    300030,
+    200000,
+    100003
+   ]
+  },
+  {
+   "id": 1,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "dish soap"
+   ],
+   "score": 0.862,
+   "splats": 800,
+   "center": [
+    0.8851,
+    0.6414,
+    1.9606
+   ],
+   "box_min": [
+    0.87,
+    0.5853,
+    1.9429
+   ],
+   "box_max": [
+    0.9201,
+    0.6887,
+    1.9813
+   ],
+   "frames_seen": 36,
+   "best_frame_index": 17,
+   "ply": "object_01_bottle.ply",
+   "sam3_track_ids": [
+    3,
+    9
+   ]
+  },
+  {
+   "id": 2,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "dish soap"
+   ],
+   "score": 0.903,
+   "splats": 789,
+   "center": [
+    0.6593,
+    0.6249,
+    2.1879
+   ],
+   "box_min": [
+    0.6403,
+    0.5707,
+    2.1505
+   ],
+   "box_max": [
+    0.7231,
+    0.6946,
+    2.3173
+   ],
+   "frames_seen": 82,
+   "best_frame_index": 40,
+   "ply": "object_02_bottle.ply",
+   "sam3_track_ids": [
+    5,
+    29,
+    300007,
+    300012,
+    200015,
+    200017,
+    100006,
+    100011
+   ]
+  },
+  {
+   "id": 3,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "dish soap",
+    "spray bottle"
+   ],
+   "score": 0.818,
+   "splats": 219,
+   "center": [
+    -0.6934,
+    0.6324,
+    2.1683
+   ],
+   "box_min": [
+    -0.7311,
+    0.5723,
+    2.141
+   ],
+   "box_max": [
+    -0.6692,
+    0.6557,
+    2.2045
+   ],
+   "frames_seen": 62,
+   "best_frame_index": 35,
+   "ply": "object_03_bottle.ply",
+   "sam3_track_ids": [
+    6,
+    10,
+    100044,
+    100045,
+    100053
+   ]
+  },
+  {
+   "id": 4,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "dish soap"
+   ],
+   "score": 0.896,
+   "splats": 734,
+   "center": [
+    0.7838,
+    0.6081,
+    2.2158
+   ],
+   "box_min": [
+    0.7659,
+    0.5702,
+    2.1912
+   ],
+   "box_max": [
+    0.8038,
+    0.6619,
+    2.2558
+   ],
+   "frames_seen": 71,
+   "best_frame_index": 43,
+   "ply": "object_04_bottle.ply",
+   "sam3_track_ids": [
+    8,
+    38,
+    200014,
+    200016,
+    100005,
+    100012
+   ]
+  },
+  {
+   "id": 5,
+   "label": "dish rack",
+   "prompts": [
+    "bowl",
+    "dish rack",
+    "food container",
+    "pot"
+   ],
+   "score": 0.881,
+   "splats": 3651,
+   "center": [
+    0.5539,
+    1.0574,
+    1.6122
+   ],
+   "box_min": [
+    0.4157,
+    0.9867,
+    1.5337
+   ],
+   "box_max": [
+    0.6918,
+    1.1482,
+    1.8452
+   ],
+   "frames_seen": 111,
+   "best_frame_index": 40,
+   "ply": "object_05_dish_rack.ply",
+   "sam3_track_ids": [
+    11,
+    300018,
+    200032,
+    200035,
+    200043,
+    200046,
+    100014,
+    100028,
+    100031
+   ]
+  },
+  {
+   "id": 6,
+   "label": "dish rack",
+   "prompts": [
+    "dish rack"
+   ],
+   "score": 0.827,
+   "splats": 7303,
+   "center": [
+    0.565,
+    0.8376,
+    1.8344
+   ],
+   "box_min": [
+    0.4671,
+    0.7574,
+    1.6711
+   ],
+   "box_max": [
+    0.7256,
+    0.9326,
+    1.9502
+   ],
+   "frames_seen": 47,
+   "best_frame_index": 42,
+   "ply": "object_06_dish_rack.ply",
+   "sam3_track_ids": [
+    12,
+    200018,
+    100015
+   ]
+  },
+  {
+   "id": 7,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "bowl",
+    "dish soap",
+    "electric kettle",
+    "food container",
+    "plate",
+    "pot"
+   ],
+   "score": 0.944,
+   "splats": 5978,
+   "center": [
+    0.5997,
+    0.8956,
+    1.7881
+   ],
+   "box_min": [
+    0.4497,
+    0.5394,
+    1.6324
+   ],
+   "box_max": [
+    1.1503,
+    1.0504,
+    1.9171
+   ],
+   "frames_seen": 623,
+   "best_frame_index": 46,
+   "ply": "object_07_bottle.ply",
+   "sam3_track_ids": [
+    13,
+    39,
+    200033,
+    200036,
+    200044,
+    100027,
+    100032,
+    14,
+    15,
+    33,
+    41,
+    200020,
+    200030,
+    200031,
+    200034,
+    200037,
+    200042,
+    200045,
+    100000,
+    100016,
+    100023,
+    100029,
+    100030,
+    100062,
+    100067,
+    100068,
+    17,
+    200041,
+    200054,
+    100025,
+    32,
+    200039,
+    100019,
+    900001,
+    900003,
+    900025,
+    900026,
+    800001,
+    800003,
+    800004,
+    800006,
+    800008,
+    800010,
+    800012,
+    800017,
+    800022,
+    800023,
+    800030,
+    700012,
+    700015,
+    700016,
+    700038,
+    700039,
+    700040,
+    700041,
+    700042,
+    700043,
+    700044,
+    700045,
+    700046,
+    600018,
+    200047,
+    200050
+   ]
+  },
+  {
+   "id": 8,
+   "label": "bowl",
+   "prompts": [
+    "bowl",
+    "plate"
+   ],
+   "score": 0.767,
+   "splats": 467,
+   "center": [
+    0.4087,
+    1.0527,
+    1.7223
+   ],
+   "box_min": [
+    0.3824,
+    1.028,
+    1.682
+   ],
+   "box_max": [
+    0.4797,
+    1.1226,
+    1.7636
+   ],
+   "frames_seen": 80,
+   "best_frame_index": 40,
+   "ply": "object_08_bowl.ply",
+   "sam3_track_ids": [
+    18,
+    200019,
+    200022,
+    200023,
+    100024,
+    100061
+   ]
+  },
+  {
+   "id": 9,
+   "label": "food container",
+   "prompts": [
+    "food container",
+    "pot"
+   ],
+   "score": 0.812,
+   "splats": 350,
+   "center": [
+    0.9424,
+    0.6506,
+    1.8973
+   ],
+   "box_min": [
+    0.9081,
+    0.6228,
+    1.8164
+   ],
+   "box_max": [
+    1.0094,
+    0.6929,
+    1.9597
+   ],
+   "frames_seen": 36,
+   "best_frame_index": 16,
+   "ply": "object_09_food_container.ply",
+   "sam3_track_ids": [
+    19,
+    21
+   ]
+  },
+  {
+   "id": 10,
+   "label": "trash can",
+   "prompts": [
+    "trash can"
+   ],
+   "score": 0.946,
+   "splats": 684,
+   "center": [
+    -0.0536,
+    0.8608,
+    0.9699
+   ],
+   "box_min": [
+    -0.1339,
+    0.7943,
+    0.8446
+   ],
+   "box_max": [
+    0.0377,
+    1.2158,
+    1.1362
+   ],
+   "frames_seen": 20,
+   "best_frame_index": 7,
+   "ply": "object_10_trash_can.ply",
+   "sam3_track_ids": [
+    22,
+    100056
+   ]
+  },
+  {
+   "id": 11,
+   "label": "shoe",
+   "prompts": [
+    "shoe"
+   ],
+   "score": 0.942,
+   "splats": 1816,
+   "center": [
+    -0.3656,
+    1.2466,
+    2.9854
+   ],
+   "box_min": [
+    -0.4224,
+    1.2281,
+    2.9608
+   ],
+   "box_max": [
+    -0.2854,
+    1.2681,
+    3.0272
+   ],
+   "frames_seen": 85,
+   "best_frame_index": 98,
+   "ply": "object_11_shoe.ply",
+   "sam3_track_ids": [
+    24,
+    500004,
+    400012,
+    300032,
+    200011,
+    100042
+   ]
+  },
+  {
+   "id": 12,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "dish soap"
+   ],
+   "score": 0.874,
+   "splats": 655,
+   "center": [
+    -0.6127,
+    0.5696,
+    1.7172
+   ],
+   "box_min": [
+    -0.6292,
+    0.5008,
+    1.6955
+   ],
+   "box_max": [
+    -0.5716,
+    0.6298,
+    1.7402
+   ],
+   "frames_seen": 27,
+   "best_frame_index": 31,
+   "ply": "object_12_bottle.ply",
+   "sam3_track_ids": [
+    25,
+    26,
+    100050
+   ]
+  },
+  {
+   "id": 13,
+   "label": "shoe",
+   "prompts": [
+    "shoe"
+   ],
+   "score": 0.949,
+   "splats": 1147,
+   "center": [
+    -0.4703,
+    1.2496,
+    3.116
+   ],
+   "box_min": [
+    -0.5244,
+    1.2292,
+    3.0849
+   ],
+   "box_max": [
+    -0.3989,
+    1.2689,
+    3.1562
+   ],
+   "frames_seen": 80,
+   "best_frame_index": 101,
+   "ply": "object_13_shoe.ply",
+   "sam3_track_ids": [
+    27,
+    500003,
+    400014,
+    300033,
+    200008,
+    100041
+   ]
+  },
+  {
+   "id": 14,
+   "label": "shoe",
+   "prompts": [
+    "shoe"
+   ],
+   "score": 0.914,
+   "splats": 1146,
+   "center": [
+    -0.6374,
+    1.2266,
+    3.1138
+   ],
+   "box_min": [
+    -0.6666,
+    1.175,
+    3.0845
+   ],
+   "box_max": [
+    -0.6086,
+    1.2657,
+    3.1684
+   ],
+   "frames_seen": 75,
+   "best_frame_index": 99,
+   "ply": "object_14_shoe.ply",
+   "sam3_track_ids": [
+    30,
+    500006,
+    400013,
+    300036,
+    200009,
+    100040
+   ]
+  },
+  {
+   "id": 15,
+   "label": "shoe",
+   "prompts": [
+    "shoe"
+   ],
+   "score": 0.945,
+   "splats": 1159,
+   "center": [
+    -0.7582,
+    1.2164,
+    3.1134
+   ],
+   "box_min": [
+    -0.79,
+    1.1672,
+    3.0775
+   ],
+   "box_max": [
+    -0.7306,
+    1.2588,
+    3.1594
+   ],
+   "frames_seen": 63,
+   "best_frame_index": 97,
+   "ply": "object_15_shoe.ply",
+   "sam3_track_ids": [
+    31,
+    500005,
+    400017,
+    300035,
+    200010,
+    100039
+   ]
+  },
+  {
+   "id": 16,
+   "label": "cardboard box",
+   "prompts": [
+    "cardboard box"
+   ],
+   "score": 0.877,
+   "splats": 1104,
+   "center": [
+    -0.4786,
+    0.8456,
+    1.9967
+   ],
+   "box_min": [
+    -0.5534,
+    0.8271,
+    1.9272
+   ],
+   "box_max": [
+    -0.4153,
+    0.8979,
+    2.0614
+   ],
+   "frames_seen": 27,
+   "best_frame_index": 32,
+   "ply": "object_16_cardboard_box.ply",
+   "sam3_track_ids": [
+    34,
+    100035
+   ]
+  },
+  {
+   "id": 17,
+   "label": "cardboard box",
+   "prompts": [
+    "cardboard box"
+   ],
+   "score": 0.783,
+   "splats": 947,
+   "center": [
+    -0.5642,
+    0.7481,
+    1.9903
+   ],
+   "box_min": [
+    -0.6233,
+    0.706,
+    1.9459
+   ],
+   "box_max": [
+    -0.5305,
+    0.823,
+    2.0318
+   ],
+   "frames_seen": 22,
+   "best_frame_index": 31,
+   "ply": "object_17_cardboard_box.ply",
+   "sam3_track_ids": [
+    35,
+    100046
+   ]
+  },
+  {
+   "id": 18,
+   "label": "floor mat",
+   "prompts": [
+    "floor mat"
+   ],
+   "score": 0.913,
+   "splats": 2025,
+   "center": [
+    -0.8685,
+    1.2548,
+    2.7952
+   ],
+   "box_min": [
+    -1.0269,
+    1.2157,
+    2.5358
+   ],
+   "box_max": [
+    -0.7132,
+    1.2796,
+    2.9557
+   ],
+   "frames_seen": 61,
+   "best_frame_index": 80,
+   "ply": "object_18_floor_mat.ply",
+   "sam3_track_ids": [
+    46,
+    500002,
+    400016,
+    300034,
+    200006,
+    100038
+   ]
+  },
+  {
+   "id": 19,
+   "label": "trash can",
+   "prompts": [
+    "trash can"
+   ],
+   "score": 0.896,
+   "splats": 2059,
+   "center": [
+    -0.4732,
+    0.9531,
+    1.9673
+   ],
+   "box_min": [
+    -0.5678,
+    0.892,
+    1.8925
+   ],
+   "box_max": [
+    -0.4119,
+    1.2403,
+    2.0291
+   ],
+   "frames_seen": 25,
+   "best_frame_index": 35,
+   "ply": "object_19_trash_can.ply",
+   "sam3_track_ids": [
+    49,
+    100036
+   ]
+  },
+  {
+   "id": 20,
+   "label": "bottle",
+   "prompts": [
+    "bottle"
+   ],
+   "score": 0.823,
+   "splats": 563,
+   "center": [
+    -0.6623,
+    0.5723,
+    1.6563
+   ],
+   "box_min": [
+    -0.6844,
+    0.5227,
+    1.6384
+   ],
+   "box_max": [
+    -0.6498,
+    0.6244,
+    1.6723
+   ],
+   "frames_seen": 16,
+   "best_frame_index": 30,
+   "ply": "object_20_bottle.ply",
+   "sam3_track_ids": [
+    51,
+    100047
+   ]
+  },
+  {
+   "id": 21,
+   "label": "bottle",
+   "prompts": [
+    "bottle"
+   ],
+   "score": 0.78,
+   "splats": 326,
+   "center": [
+    -0.6927,
+    0.5746,
+    1.6975
+   ],
+   "box_min": [
+    -0.7421,
+    0.5229,
+    1.6786
+   ],
+   "box_max": [
+    -0.6546,
+    0.6385,
+    1.7295
+   ],
+   "frames_seen": 16,
+   "best_frame_index": 30,
+   "ply": "object_21_bottle.ply",
+   "sam3_track_ids": [
+    52,
+    100048
+   ]
+  },
+  {
+   "id": 22,
+   "label": "bottle",
+   "prompts": [
+    "bottle"
+   ],
+   "score": 0.889,
+   "splats": 416,
+   "center": [
+    -0.7044,
+    0.585,
+    1.6098
+   ],
+   "box_min": [
+    -0.7185,
+    0.5451,
+    1.5924
+   ],
+   "box_max": [
+    -0.6966,
+    0.6153,
+    1.631
+   ],
+   "frames_seen": 16,
+   "best_frame_index": 33,
+   "ply": "object_22_bottle.ply",
+   "sam3_track_ids": [
+    53,
+    100049
+   ]
+  },
+  {
+   "id": 23,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "cardboard box",
+    "dish soap",
+    "snack bag",
+    "spray bottle"
+   ],
+   "score": 0.956,
+   "splats": 197,
+   "center": [
+    -1.1387,
+    0.6428,
+    2.5346
+   ],
+   "box_min": [
+    -1.1626,
+    0.6318,
+    2.394
+   ],
+   "box_max": [
+    -0.9084,
+    0.6513,
+    2.5454
+   ],
+   "frames_seen": 87,
+   "best_frame_index": 348,
+   "ply": "object_23_bottle.ply",
+   "sam3_track_ids": [
+    1700039,
+    1600059,
+    1700072,
+    2000000,
+    1900003,
+    1900004,
+    1900005,
+    1900006,
+    1800028
+   ]
+  },
+  {
+   "id": 24,
+   "label": "cardboard box",
+   "prompts": [
+    "cardboard box"
+   ],
+   "score": 0.725,
+   "splats": 150,
+   "center": [
+    -0.547,
+    0.6582,
+    3.2889
+   ],
+   "box_min": [
+    -0.588,
+    0.6521,
+    3.2506
+   ],
+   "box_max": [
+    -0.5174,
+    0.6937,
+    3.3348
+   ],
+   "frames_seen": 19,
+   "best_frame_index": 99,
+   "ply": "object_24_cardboard_box.ply",
+   "sam3_track_ids": [
+    500000,
+    400027
+   ]
+  },
+  {
+   "id": 25,
+   "label": "floor mat",
+   "prompts": [
+    "floor mat"
+   ],
+   "score": 0.931,
+   "splats": 2291,
+   "center": [
+    -0.2998,
+    1.2722,
+    2.8699
+   ],
+   "box_min": [
+    -0.6063,
+    1.2179,
+    2.5458
+   ],
+   "box_max": [
+    -0.0341,
+    1.2986,
+    3.0762
+   ],
+   "frames_seen": 75,
+   "best_frame_index": 72,
+   "ply": "object_25_floor_mat.ply",
+   "sam3_track_ids": [
+    500001,
+    400011,
+    300029,
+    200007,
+    100037
+   ]
+  },
+  {
+   "id": 26,
+   "label": "snack bag",
+   "prompts": [
+    "snack bag"
+   ],
+   "score": 0.881,
+   "splats": 1322,
+   "center": [
+    -0.5226,
+    0.6537,
+    3.3986
+   ],
+   "box_min": [
+    -0.5933,
+    0.6046,
+    3.3734
+   ],
+   "box_max": [
+    -0.4639,
+    0.7089,
+    3.4432
+   ],
+   "frames_seen": 39,
+   "best_frame_index": 99,
+   "ply": "object_26_snack_bag.ply",
+   "sam3_track_ids": [
+    500007,
+    400015,
+    300049
+   ]
+  },
+  {
+   "id": 27,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "dish soap"
+   ],
+   "score": 0.931,
+   "splats": 727,
+   "center": [
+    -0.2024,
+    0.652,
+    3.1411
+   ],
+   "box_min": [
+    -0.2168,
+    0.5805,
+    3.1247
+   ],
+   "box_max": [
+    -0.1819,
+    0.7037,
+    3.1619
+   ],
+   "frames_seen": 74,
+   "best_frame_index": 98,
+   "ply": "object_27_bottle.ply",
+   "sam3_track_ids": [
+    500008,
+    500009,
+    400002,
+    400003,
+    300038,
+    300040
+   ]
+  },
+  {
+   "id": 28,
+   "label": "bowl",
+   "prompts": [
+    "bowl",
+    "food container"
+   ],
+   "score": 0.894,
+   "splats": 306,
+   "center": [
+    -0.1806,
+    0.6765,
+    3.0109
+   ],
+   "box_min": [
+    -0.2312,
+    0.6669,
+    2.9214
+   ],
+   "box_max": [
+    -0.1042,
+    0.7041,
+    3.0509
+   ],
+   "frames_seen": 80,
+   "best_frame_index": 97,
+   "ply": "object_28_bowl.ply",
+   "sam3_track_ids": [
+    500010,
+    500011,
+    400007,
+    400010,
+    300031,
+    300046,
+    200060
+   ]
+  },
+  {
+   "id": 29,
+   "label": "coffee maker",
+   "prompts": [
+    "bottle",
+    "cardboard box",
+    "coffee maker",
+    "dish soap",
+    "trash can"
+   ],
+   "score": 0.972,
+   "splats": 710,
+   "center": [
+    -0.4783,
+    0.9159,
+    2.1148
+   ],
+   "box_min": [
+    -0.5235,
+    0.8276,
+    2.0758
+   ],
+   "box_max": [
+    -0.432,
+    1.0467,
+    2.1467
+   ],
+   "frames_seen": 87,
+   "best_frame_index": 115,
+   "ply": "object_29_coffee_maker.ply",
+   "sam3_track_ids": [
+    500020,
+    500021,
+    500032,
+    700017,
+    700018,
+    700019,
+    700020,
+    600006,
+    600007,
+    600013,
+    600030,
+    600031
+   ]
+  },
+  {
+   "id": 30,
+   "label": "dish soap",
+   "prompts": [
+    "bottle",
+    "dish soap",
+    "paper towel roll"
+   ],
+   "score": 0.943,
+   "splats": 300,
+   "center": [
+    -0.227,
+    0.491,
+    1.1692
+   ],
+   "box_min": [
+    -0.6938,
+    0.46,
+    1.0639
+   ],
+   "box_max": [
+    -0.1753,
+    0.5468,
+    2.2927
+   ],
+   "frames_seen": 51,
+   "best_frame_index": 131,
+   "ply": "object_30_dish_soap.ply",
+   "sam3_track_ids": [
+    500025,
+    500026,
+    500027,
+    700013,
+    600000,
+    600001,
+    600002
+   ]
+  },
+  {
+   "id": 31,
+   "label": "cardboard box",
+   "prompts": [
+    "cardboard box",
+    "food container"
+   ],
+   "score": 0.811,
+   "splats": 312,
+   "center": [
+    -0.9147,
+    0.5965,
+    2.3805
+   ],
+   "box_min": [
+    -0.9388,
+    0.5799,
+    2.357
+   ],
+   "box_max": [
+    -0.9004,
+    0.6364,
+    2.4039
+   ],
+   "frames_seen": 19,
+   "best_frame_index": 87,
+   "ply": "object_31_cardboard_box.ply",
+   "sam3_track_ids": [
+    400021,
+    400023
+   ]
+  },
+  {
+   "id": 32,
+   "label": "electric kettle",
+   "prompts": [
+    "electric kettle"
+   ],
+   "score": 0.856,
+   "splats": 759,
+   "center": [
+    -1.0457,
+    0.5745,
+    2.5852
+   ],
+   "box_min": [
+    -1.0741,
+    0.5343,
+    2.5541
+   ],
+   "box_max": [
+    -1.0238,
+    0.6526,
+    2.6307
+   ],
+   "frames_seen": 9,
+   "best_frame_index": 86,
+   "ply": "object_32_electric_kettle.ply",
+   "sam3_track_ids": [
+    400022
+   ]
+  },
+  {
+   "id": 33,
+   "label": "coffee maker",
+   "prompts": [
+    "coffee maker"
+   ],
+   "score": 0.959,
+   "splats": 415,
+   "center": [
+    -1.1952,
+    0.6337,
+    2.7143
+   ],
+   "box_min": [
+    -1.2364,
+    0.5637,
+    2.627
+   ],
+   "box_max": [
+    -1.1638,
+    0.6659,
+    2.7712
+   ],
+   "frames_seen": 15,
+   "best_frame_index": 337,
+   "ply": "object_33_coffee_maker.ply",
+   "sam3_track_ids": [
+    1700070,
+    1800027
+   ]
+  },
+  {
+   "id": 34,
+   "label": "coffee maker",
+   "prompts": [
+    "coffee maker"
+   ],
+   "score": 0.8,
+   "splats": 417,
+   "center": [
+    0.2061,
+    0.5789,
+    2.6316
+   ],
+   "box_min": [
+    0.1729,
+    0.5661,
+    2.6159
+   ],
+   "box_max": [
+    0.2497,
+    0.5948,
+    2.6598
+   ],
+   "frames_seen": 6,
+   "best_frame_index": 379,
+   "ply": "object_34_coffee_maker.ply",
+   "sam3_track_ids": [
+    2100009
+   ]
+  },
+  {
+   "id": 35,
+   "label": "dish rack",
+   "prompts": [
+    "dish rack"
+   ],
+   "score": 0.85,
+   "splats": 153,
+   "center": [
+    0.5048,
+    1.0596,
+    1.8674
+   ],
+   "box_min": [
+    0.4131,
+    0.782,
+    1.7392
+   ],
+   "box_max": [
+    0.6468,
+    1.1626,
+    1.9439
+   ],
+   "frames_seen": 20,
+   "best_frame_index": 149,
+   "ply": "object_35_dish_rack.ply",
+   "sam3_track_ids": [
+    800016,
+    700031
+   ]
+  },
+  {
+   "id": 36,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "dish soap"
+   ],
+   "score": 0.951,
+   "splats": 100,
+   "center": [
+    1.0521,
+    0.6199,
+    1.6777
+   ],
+   "box_min": [
+    1.0295,
+    0.5793,
+    1.6485
+   ],
+   "box_max": [
+    1.0729,
+    0.6581,
+    1.7016
+   ],
+   "frames_seen": 24,
+   "best_frame_index": 41,
+   "ply": "object_36_bottle.ply",
+   "sam3_track_ids": [
+    200048,
+    200051
+   ]
+  }
+ ]
+}

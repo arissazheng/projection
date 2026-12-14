@@ -33,6 +33,7 @@ BUNDLED_ROOMS = {
     'room1': ('jimmy_segmentation_test', 'Jimmy segmentation test'),
     'kitchen-interactive': ('andys_kitchen_interactive', "Andy's Kitchen · Interactive"),
     'arissa-kitchen-6': ('arissa_kitchen_6', "Arissa's Kitchen 6"),
+    'arissa-kitchen-6-interactive': ('arissa_kitchen_6_interactive', "Arissa's Kitchen 6 · Interactive"),
 }
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
