@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161410">
   <title>Room Explorer</title>
   <link rel="stylesheet" href="/splat-viewer/index.css">
   <link rel="stylesheet" href="/viewer/styles.css">
@@ -10,51 +11,54 @@
 </head>
 <body>
   <main>
-    <section id="library" class="library" aria-labelledby="library-title">
-      <header class="library-header">
-        <h1 id="library-title">Room Explorer</h1>
-        <button id="import-button" class="primary" type="button">Upload capture</button>
+    <section id="landing" aria-labelledby="room-title">
+      <header class="site-bar">
+        <div class="page-width">
+          <div class="brand">Room Explorer</div>
+        </div>
       </header>
-      <div class="library-columns">
-        <section class="library-rooms" aria-labelledby="rooms-heading">
+      <div class="page-width landing-content">
+        <nav class="rooms-panel" aria-labelledby="rooms-heading">
           <h2 id="rooms-heading">Rooms</h2>
-          <p id="library-status" class="hint" role="status">Loading rooms…</p>
           <ul id="room-list" class="room-list"></ul>
-          <ul id="builds" aria-label="Capture builds" aria-live="polite" hidden></ul>
-        </section>
-        <section class="library-modes" aria-labelledby="modes-heading">
-          <h2 id="modes-heading">View mode</h2>
-          <p id="mode-room" class="hint" aria-live="polite">Select a room</p>
-          <div id="view-modes" class="view-modes">
-            <button type="button" data-view="keyboard" aria-labelledby="keyboard-title" aria-describedby="keyboard-description" disabled>
-              <strong id="keyboard-title">Keyboard &amp; mouse</strong>
-              <span id="keyboard-description">WASD to move, drag to look</span>
-            </button>
-            <button type="button" data-view="gestures" aria-labelledby="gestures-title" aria-describedby="gestures-description" disabled>
-              <strong id="gestures-title">Camera gestures</strong>
-              <span id="gestures-description">Face the camera and move with hand gestures</span>
-            </button>
-            <button type="button" data-view="projector" aria-labelledby="projector-title" aria-describedby="projector-description" disabled>
-              <strong id="projector-title">Projector</strong>
-              <span id="projector-description">Walk to move, with optional head aim</span>
-            </button>
+        </nav>
+        <div class="room-entry">
+          <h1 id="room-title">Andy's Kitchen</h1>
+          <div id="preview-frame" class="room-preview" hidden>
+            <img id="room-preview" alt="" hidden>
           </div>
-        </section>
+          <div class="room-intro">
+            <div id="view-modes" class="entry-actions">
+              <button class="primary" type="button" data-view="gestures" disabled>Enter with gestures</button>
+              <button type="button" data-view="keyboard" disabled>Use keyboard &amp; mouse</button>
+            </div>
+            <p id="landing-status" role="status">Loading rooms…</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <section id="stage" aria-label="Room viewer" data-mode="keyboard" hidden>
+    <section id="stage" aria-label="Room viewer" data-mode="gestures" hidden>
       <header id="viewer-bar" class="viewer-bar">
-        <button id="rooms-button" type="button">← Rooms</button>
+        <div class="viewer-room">
+          <button id="home-button" type="button"><span aria-hidden="true">←</span> Rooms</button>
+          <div class="viewer-title">
+            <h1 id="viewer-room-name"></h1>
+            <p id="viewer-mode-name">Camera gestures</p>
+          </div>
+        </div>
         <div class="viewer-actions">
-          <div id="desktop-tools" class="viewer-actions">
+          <div id="desktop-tools" class="object-tools" hidden>
             <label id="object-picker" class="picker" hidden>
-              Move object
+              <span class="sr-only">Move object</span>
               <select id="object-select"></select>
             </label>
-            <button id="done-moving" type="button" hidden>Done</button>
+            <button id="done-moving" class="primary" type="button" hidden>Done</button>
           </div>
-          <button id="fullscreen-button" type="button" disabled>Fullscreen</button>
+          <button id="fullscreen-button" type="button" disabled>
+            <span class="fullscreen-icon" aria-hidden="true"></span>
+            <span id="fullscreen-label">Fullscreen</span>
+          </button>
         </div>
       </header>
       <div id="viewport" tabindex="-1" aria-label="Room view">
@@ -62,88 +66,38 @@
         <div id="grab-reticle" aria-hidden="true" hidden></div>
         <div id="object-drag" hidden><div id="object-marker" hidden></div></div>
         <div id="view-status" class="view-status" role="status">Opening room…</div>
+
+        <div class="viewer-bottom">
+          <p id="viewer-notice" class="viewer-notice" role="status"></p>
+          <div id="keyboard-guide" class="keyboard-guide" hidden>
+            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
+            <span>Drag to look</span>
+            <span><kbd>R</kbd> Reset view</span>
+          </div>
+          <p id="moving-guide" class="keyboard-guide" hidden>Drag to move the selected object.</p>
+        </div>
+
+        <aside id="camera-inset" class="camera-inset" aria-label="Gesture camera" hidden>
+          <video id="gesture-video" muted playsinline hidden></video>
+          <div class="gesture-details">
+            <p id="gesture-status" role="status"></p>
+            <details id="gesture-help" hidden>
+              <summary>Gesture controls</summary>
+              <p>Open palm to look. Index finger to walk.</p>
+              <p id="grab-help" hidden>Center an object. Make a fist to grab it, then open your palm to place it.</p>
+              <div class="sensitivity-control">
+                <div class="sensitivity-label">
+                  <label for="palm-sensitivity">Palm-look sensitivity</label>
+                  <span id="palm-sensitivity-value" aria-hidden="true">100%</span>
+                </div>
+                <input id="palm-sensitivity" type="range" min="50" max="200" step="5" value="100" aria-valuetext="100%">
+              </div>
+            </details>
+            <button id="gesture-retry" type="button" hidden>Retry camera</button>
+          </div>
+        </aside>
       </div>
-
-      <aside id="camera-inset" class="camera-inset" aria-label="Gesture camera" hidden>
-        <video id="gesture-video" muted playsinline hidden></video>
-        <div class="gesture-details">
-          <p id="gesture-status" role="status"></p>
-          <details id="gesture-help" hidden>
-            <summary>Gestures</summary>
-            <p>Open palm to look. Index finger to walk.</p>
-            <p id="grab-help" hidden>Center an object. Make a fist to grab it, then open your palm to place it.</p>
-          </details>
-          <button id="gesture-retry" type="button" hidden>Retry camera</button>
-        </div>
-      </aside>
-      <p id="viewer-notice" class="viewer-notice" role="status"></p>
-      <button id="projector-settings" type="button" aria-controls="projector-panel" hidden>Projector controls</button>
-      <p id="projector-message" role="status" hidden></p>
-
-      <section id="projector-panel" aria-labelledby="projector-heading" hidden>
-        <div class="projector-heading">
-          <h2 id="projector-heading">Projector setup</h2>
-          <button id="projector-exit" type="button">← Rooms</button>
-        </div>
-        <p id="projector-floor-hint" class="hint" hidden>Mark a rectangle about 1.5 m on each side. Face the wall for each capture.</p>
-        <div class="projector-preview">
-          <div class="projector-feed">
-            <video id="projector-video" aria-label="Tracking camera preview" autoplay muted playsinline></video>
-            <div id="projector-body-marker" aria-hidden="true" hidden></div>
-          </div>
-          <div id="projector-floor-guide" class="floor-guide" aria-hidden="true" hidden>
-            <span>Wall</span>
-            <div class="floor-guide-marks">
-              <i data-corner="0"></i><i data-corner="1"></i><i data-corner="2"></i>
-              <i data-corner="3"></i><i data-corner="4"></i>
-            </div>
-          </div>
-        </div>
-        <div class="projector-options">
-          <label class="picker">Camera <select id="projector-camera"><option value="">Default camera</option></select></label>
-          <label class="picker">Tracking
-            <select id="projector-framing">
-              <option value="upper">Upper body</option>
-              <option value="floor">Floor marks</option>
-            </select>
-          </label>
-          <label class="check"><input id="projector-head" type="checkbox"> Head aim</label>
-        </div>
-        <div>
-          <h3 id="projector-step" hidden></h3>
-          <p id="projector-status" class="hint" role="status"></p>
-        </div>
-        <div class="projector-actions">
-          <button id="projector-mark" class="primary" type="button" hidden>Capture in 3 seconds</button>
-          <button id="projector-enter" class="primary" type="button" disabled>Enter room</button>
-          <button id="projector-restart" type="button" hidden>Start over</button>
-        </div>
-        <details class="projector-help">
-          <summary>Controls and camera setup</summary>
-          <p>Step toward the wall to move forward, away to back up, and sideways to strafe. Use the arrow keys to look around. With Head aim enabled, tilt toward a shoulder to turn.</p>
-          <p>Keep the projector beam clear of the walking area. For upper-body tracking, aim the camera toward the wall from behind the player and keep both shoulders and hips in view. Include the head for head aim.</p>
-          <p>If tracking drops, add a soft light aimed at your body from the camera side and keep it off the wall. For objects, show an open hand beside your body, center the ring on an object, then make a fist. Open your palm to place it.</p>
-        </details>
-      </section>
     </section>
-
   </main>
-
-  <dialog id="import-dialog" aria-labelledby="import-heading">
-    <form id="import-form">
-      <h2 id="import-heading">Upload capture</h2>
-      <label for="files">Video or photos</label>
-      <input id="files" type="file" name="files" multiple required aria-describedby="capture-hint"
-             accept=".mov,.mp4,.m4v,.avi,.mkv,.webm,.jpg,.jpeg,.png,.webp,.heic,.heif,.tif,.tiff">
-      <p id="capture-hint" class="hint">Choose one video or 12–500 overlapping photos of the same room.</p>
-      <label for="title">Scene name <span class="hint">(optional)</span></label>
-      <input id="title" name="title" type="text" maxlength="80" placeholder="Living room">
-      <p id="import-status" role="status"></p>
-      <div class="form-actions">
-        <button id="close-import" type="button">Cancel</button>
-        <button id="build-button" class="primary" type="submit">Build walkthrough</button>
-      </div>
-    </form>
-  </dialog>
 </body>
 </html>

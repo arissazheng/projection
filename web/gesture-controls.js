@@ -14,7 +14,7 @@ export function poseOf(landmarks) {
   return null;
 }
 
-export function gestureInput(setForward, camera, setStatus, getObjects) {
+export function gestureInput(setForward, camera, setStatus, getObjects, getLookSensitivity = () => 1) {
   let pose = null;
   let stableFrames = 0;
   let palm = null;
@@ -78,22 +78,25 @@ export function gestureInput(setForward, camera, setStatus, getObjects) {
     const y = dy * 0.6;
     palm = { x: palm.x + x, y: palm.y + y };
     const view = camera.get();
-    view.angles[0] = Math.max(-85, Math.min(85, view.angles[0] - y * 110));
-    view.angles[1] -= x * 160;
+    const sensitivity = getLookSensitivity();
+    view.angles[0] = Math.max(-85, Math.min(85, view.angles[0] - y * 110 * sensitivity));
+    view.angles[1] -= x * 160 * sensitivity;
     camera.set(view);
   }
 
   return { sample, clear };
 }
 
-export async function startGestures({ camera, video, status, signal, onError, getObjects, setForward, shouldPause }) {
+export async function startGestures({
+  camera, video, status, signal, onError, getObjects, getLookSensitivity, setForward, shouldPause,
+}) {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('Open the walkthrough on localhost in a browser with camera access.');
   }
   const setStatus = (text) => {
     if (status.textContent !== text) status.textContent = text;
   };
-  const input = gestureInput(setForward, camera, setStatus, getObjects);
+  const input = gestureInput(setForward, camera, setStatus, getObjects, getLookSensitivity);
   let stream;
   let landmarker;
   let frameId;
