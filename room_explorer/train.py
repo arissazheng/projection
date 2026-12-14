@@ -31,6 +31,9 @@ def require_cuda() -> None:
 
 # ---------------------------------------------------------------- data loading
 
+MIN_VIEW_POINTS = 20
+
+
 def load_dataset(training: Path):
     """Read the undistorted, oriented COLMAP model written by the repo pipeline."""
     import pycolmap
@@ -38,8 +41,15 @@ def load_dataset(training: Path):
 
     model = pycolmap.Reconstruction(training / 'sparse')
     images, viewmats, Ks = [], [], []
+    unanchored = []
     for image_id in sorted(model.reg_image_ids(), key=lambda i: model.image(i).name):
         image = model.image(image_id)
+        # The global mapper can register a view that sees almost none of the room's points.
+        # Its pose is then arbitrary (it can sit thousands of units away), which would wreck
+        # the scene scale and feed the trainer a wrong camera.
+        if sum(point.has_point3D() for point in image.points2D) < MIN_VIEW_POINTS:
+            unanchored.append(image.name)
+            continue
         camera = model.camera(image.camera_id)
         path = training / 'images' / image.name
         if not path.is_file():
@@ -57,6 +67,9 @@ def load_dataset(training: Path):
         viewmats.append(w2c)
         Ks.append(K)
 
+    if unanchored:
+        log(f'Skipping {len(unanchored)} views that see fewer than {MIN_VIEW_POINTS} room points: '
+            + ', '.join(unanchored))
     points = np.array([p.xyz for p in model.points3D.values()], dtype=np.float32)
     colors = np.array([p.color for p in model.points3D.values()], dtype=np.float32) / 255.0
     if len(images) < 3 or len(points) < 10:
