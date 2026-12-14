@@ -41,7 +41,7 @@ After cloning or pulling the repo, use Git LFS to download the shared room asset
 git lfs pull --include="examples/andys_kitchen_interactive/**,examples/arissa_kitchen_6_interactive/**"
 ```
 
-The room menu lists two shared rooms: **Andy's Kitchen Interactive** and **Arissa's Kitchen Interactive** (37 movable objects, trained on Colab from five captures). Rooms you build or import locally appear after them. The other saved rooms stay in `examples/` but are not in the menu; add one back in `BUNDLED_ROOMS` in `room_explorer/server.py`.
+The room menu lists two shared rooms: **Andy's Kitchen** and **Arissa's Kitchen** (37 movable objects, trained on Colab from five captures). Rooms you build or import locally appear after them. The other saved rooms stay in `examples/` but are not in the menu; add one back in `BUNDLED_ROOMS` in `room_explorer/server.py`.
 
 Every movable object has a dot on it; hover a dot to see the object's name.
 

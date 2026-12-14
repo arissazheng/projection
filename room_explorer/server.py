@@ -30,8 +30,8 @@ MEDIAPIPE = TOOLS / 'mediapipe'
 EXAMPLES = REPO / 'examples'
 ROOM_PREVIEW = 'preview.webp'
 BUNDLED_ROOMS = {
-    'kitchen-interactive': ('andys_kitchen_interactive', "Andy's Kitchen Interactive"),
-    'arissa-kitchen-6-interactive': ('arissa_kitchen_6_interactive', "Arissa's Kitchen Interactive"),
+    'kitchen-interactive': ('andys_kitchen_interactive', "Andy's Kitchen"),
+    'arissa-kitchen-6-interactive': ('arissa_kitchen_6_interactive', "Arissa's Kitchen"),
 }
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}

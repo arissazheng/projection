@@ -4,7 +4,7 @@ import { attachObjects } from './movable-objects.js';
 import { bindNavigation, cameraControls } from './navigation.js';
 
 const DEFAULT_MODE = 'gestures';
-const ROOM_ORDER = ["Andy's Kitchen Interactive", "Arissa's Kitchen Interactive"];
+const ROOM_ORDER = ["Andy's Kitchen", "Arissa's Kitchen"];
 const SENSITIVITY_KEY = 'room-explorer.palmSensitivity';
 const MODE_KEY = 'room-explorer.mode';
 
@@ -569,6 +569,7 @@ fullscreenButton.addEventListener('click', async () => {
 });
 document.addEventListener('fullscreenchange', () => {
   fullscreenLabel.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+  fullscreenButton.title = fullscreenLabel.textContent;
   updateViewerControls();
 });
 
