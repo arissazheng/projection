@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#18120b">
+  <meta name="theme-color" content="#141218">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght,ROND@6..144,400..800,0..100&family=Google+Sans+Code:wght@500&display=swap">
   <title>Room Explorer</title>
   <link rel="stylesheet" href="/splat-viewer/index.css">
   <link rel="stylesheet" href="/viewer/styles.css">
@@ -15,30 +15,33 @@
 <body>
   <main>
     <section id="landing" aria-labelledby="room-title">
-      <header class="site-bar">
-        <div class="page-width">
-          <div class="brand md-title-large"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.25 7.6l-5.5-3.18c-.46-.27-1.04-.27-1.5 0L5.75 7.6c-.46.27-.75.76-.75 1.3v6.35c0 .54.29 1.03.75 1.3l5.5 3.18c.46.27 1.04.27 1.5 0l5.5-3.18c.46-.27.75-.76.75-1.3V8.9c0-.54-.29-1.03-.75-1.3zM7 14.96v-4.62l4 2.32v4.61l-4-2.31zm5-4.03L8 8.61l4-2.31 4 2.31-4 2.32zm1 6.34v-4.61l4-2.32v4.62l-4 2.31zM7 2H3.5C2.67 2 2 2.67 2 3.5V7h2V4h3V2zm10 0h3.5c.83 0 1.5.67 1.5 1.5V7h-2V4h-3V2zM7 22H3.5c-.83 0-1.5-.67-1.5-1.5V17h2v3h3v2zm10 0h3.5c.83 0 1.5-.67 1.5-1.5V17h-2v3h-3v2z"/></svg>Room Explorer</div>
-          <button id="import-button" class="tonal" type="button"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z"/></svg>Upload capture</button>
-        </div>
+      <header class="site-bar page-width">
+        <div class="brand">Room Explorer</div>
+        <button id="import-button" class="tonal" type="button">Upload capture</button>
       </header>
       <div class="page-width landing-content">
+        <div class="hero">
+          <div class="hero-copy">
+            <svg class="hero-shape" viewBox="0 0 100 100" aria-hidden="true"><path d="M100.0 50.0L99.5 52.6L98.1 55.1L96.1 57.3L93.8 59.3L91.7 61.2L90.1 63.0L89.3 65.1L89.1 67.4L89.4 70.1L89.8 73.0L90.1 76.0L89.8 78.9L88.8 81.4L87.0 83.3L84.5 84.5L81.6 85.1L78.6 85.3L75.7 85.3L73.1 85.6L71.0 86.4L69.3 87.8L67.8 89.9L66.3 92.4L64.6 94.9L62.6 97.2L60.4 98.7L57.8 99.3L55.1 99.0L52.5 97.8L50.0 96.0L47.7 94.1L45.5 92.5L43.4 91.5L41.2 91.3L38.8 91.7L36.2 92.6L33.3 93.5L30.3 94.2L27.5 94.2L25.0 93.3L23.0 91.6L21.6 89.1L20.7 86.2L20.0 83.3L19.5 80.5L18.6 78.2L17.3 76.5L15.4 75.1L12.9 74.1L10.2 73.0L7.4 71.7L5.0 70.0L3.4 67.9L2.6 65.4L2.8 62.6L3.8 59.8L5.2 57.1L6.6 54.6L7.6 52.2L8.0 50.0L7.6 47.8L6.6 45.4L5.2 42.9L3.8 40.2L2.8 37.4L2.6 34.6L3.4 32.1L5.0 30.0L7.4 28.3L10.2 27.0L12.9 25.9L15.4 24.9L17.3 23.5L18.6 21.8L19.5 19.5L20.0 16.7L20.7 13.8L21.6 10.9L23.0 8.4L25.0 6.7L27.5 5.8L30.3 5.8L33.3 6.5L36.2 7.4L38.8 8.3L41.2 8.7L43.4 8.5L45.5 7.5L47.7 5.9L50.0 4.0L52.5 2.2L55.1 1.0L57.8 0.7L60.4 1.3L62.6 2.8L64.6 5.1L66.3 7.6L67.8 10.1L69.3 12.2L71.0 13.6L73.1 14.4L75.7 14.7L78.6 14.7L81.6 14.9L84.5 15.5L87.0 16.7L88.8 18.6L89.8 21.1L90.1 24.0L89.8 27.0L89.4 29.9L89.1 32.6L89.3 34.9L90.1 37.0L91.7 38.8L93.8 40.7L96.1 42.7L98.1 44.9L99.5 47.4Z"/></svg>
+            <p class="eyebrow">Walk in. Look around. Move things.</p>
+            <h1 id="room-title">Andy's Kitchen</h1>
+            <p id="room-meta" class="room-meta"></p>
+            <div class="room-intro">
+              <div id="view-modes" class="entry-actions">
+                <button id="enter-room" class="primary" type="button" disabled>Enter room</button>
+              </div>
+              <p id="landing-status" role="status">Loading rooms…</p>
+            </div>
+          </div>
+          <div id="preview-frame" class="room-preview">
+            <img id="room-preview" alt="" hidden>
+          </div>
+        </div>
         <nav class="rooms-panel" aria-labelledby="rooms-heading">
-          <h2 id="rooms-heading" class="md-title-small">Rooms</h2>
+          <h2 id="rooms-heading">Rooms</h2>
           <ul id="room-list" class="room-list"></ul>
           <ul id="builds" aria-label="Room builds" aria-live="polite" hidden></ul>
         </nav>
-        <div class="room-entry">
-          <h1 id="room-title" class="md-headline-medium">Andy's Kitchen</h1>
-          <div id="preview-frame" class="room-preview" hidden>
-            <img id="room-preview" alt="" hidden>
-          </div>
-          <div class="room-intro">
-            <div id="view-modes" class="entry-actions">
-              <button id="enter-room" class="primary" type="button" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>Enter room</button>
-            </div>
-            <p id="landing-status" role="status">Loading rooms…</p>
-          </div>
-        </div>
       </div>
     </section>
 
@@ -47,7 +50,7 @@
         <div class="viewer-room">
           <button id="home-button" class="icon-button" type="button" aria-label="Back to rooms" title="Back to rooms"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></button>
           <div class="viewer-title">
-            <h1 id="viewer-room-name" class="md-title-large"></h1>
+            <h1 id="viewer-room-name"></h1>
           </div>
         </div>
         <div class="viewer-actions">
@@ -103,7 +106,7 @@
 
   <dialog id="import-dialog" aria-labelledby="import-heading">
     <form id="import-form">
-      <h2 id="import-heading" class="md-headline-small">Upload capture</h2>
+      <h2 id="import-heading">Upload capture</h2>
       <label for="add-to">Build</label>
       <select id="add-to" aria-describedby="add-to-hint">
         <option value="">A new room</option>

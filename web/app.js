@@ -13,8 +13,8 @@ const landingStatus = document.querySelector('#landing-status');
 const buildList = document.querySelector('#builds');
 const roomList = document.querySelector('#room-list');
 const roomTitle = document.querySelector('#room-title');
-const previewFrame = document.querySelector('#preview-frame');
 const roomPreview = document.querySelector('#room-preview');
+const roomMeta = document.querySelector('#room-meta');
 const enterButton = document.querySelector('#enter-room');
 const modeToggle = [...document.querySelectorAll('#mode-toggle button')];
 const stage = document.querySelector('#stage');
@@ -259,17 +259,17 @@ async function showObjects(handle, url, signal) {
 }
 
 roomPreview.addEventListener('load', () => { roomPreview.hidden = false; });
-roomPreview.addEventListener('error', () => { previewFrame.hidden = true; });
+roomPreview.addEventListener('error', () => { roomPreview.hidden = true; });
 
 function selectRoom(room) {
   selectedRoom = room;
   roomTitle.textContent = room.title;
+  roomMeta.textContent = room.objects ? 'Drag the dots or grab with your hand to move things around.' : 'Walk around and take a look.';
   for (const button of roomList.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.room === room.url));
   }
   if (roomPreview.getAttribute('src') !== (room.preview ?? null)) {
     roomPreview.hidden = true;
-    previewFrame.hidden = !room.preview;
     if (room.preview) roomPreview.src = room.preview;
     else roomPreview.removeAttribute('src');
   }
@@ -365,7 +365,7 @@ function renderScenes(scenes) {
   } else {
     selectedRoom = undefined;
     roomTitle.textContent = 'Select a room';
-    previewFrame.hidden = true;
+    roomMeta.textContent = '';
     roomPreview.removeAttribute('src');
     enterButton.disabled = true;
   }
