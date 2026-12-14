@@ -31,8 +31,7 @@
           </div>
           <div class="room-intro">
             <div id="view-modes" class="entry-actions">
-              <button class="primary" type="button" data-view="gestures" disabled>Enter with gestures</button>
-              <button type="button" data-view="keyboard" disabled>Use keyboard &amp; mouse</button>
+              <button id="enter-room" class="primary" type="button" disabled>Enter room</button>
             </div>
             <p id="landing-status" role="status">Loading rooms…</p>
           </div>
@@ -46,16 +45,12 @@
           <button id="home-button" type="button"><span aria-hidden="true">←</span> Rooms</button>
           <div class="viewer-title">
             <h1 id="viewer-room-name"></h1>
-            <p id="viewer-mode-name">Camera gestures</p>
           </div>
         </div>
         <div class="viewer-actions">
-          <div id="desktop-tools" class="object-tools" hidden>
-            <label id="object-picker" class="picker" hidden>
-              <span class="sr-only">Move object</span>
-              <select id="object-select"></select>
-            </label>
-            <button id="done-moving" class="primary" type="button" hidden>Done</button>
+          <div id="mode-toggle" class="mode-toggle" role="group" aria-label="Controls">
+            <button type="button" data-mode="gestures" aria-pressed="true">Gestures</button>
+            <button type="button" data-mode="keyboard" aria-pressed="false">Keyboard &amp; mouse</button>
           </div>
           <button id="record-button" type="button" aria-pressed="false" title="Record the screen, the webcam and the hand-tracking log">Record</button>
           <button id="fullscreen-button" type="button" disabled>
@@ -67,7 +62,7 @@
       <div id="viewport" tabindex="-1" aria-label="Room view">
         <div id="render-surface"></div>
         <div id="grab-reticle" aria-hidden="true" hidden></div>
-        <div id="object-drag" hidden><div id="object-marker" hidden></div></div>
+        <div id="object-dots" aria-label="Movable objects" hidden></div>
         <div id="view-status" class="view-status" role="status">Opening room…</div>
 
         <div class="viewer-bottom">
@@ -76,8 +71,8 @@
             <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>
             <span>Drag to look</span>
             <span><kbd>R</kbd> Reset view</span>
+            <span id="dot-guide" hidden>Drag a dot to move its object</span>
           </div>
-          <p id="moving-guide" class="keyboard-guide" hidden>Drag to move the selected object.</p>
         </div>
 
         <aside id="camera-inset" class="camera-inset" aria-label="Gesture camera" hidden>

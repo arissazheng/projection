@@ -11,11 +11,11 @@ bash setup.sh
 .room-explorer/venv/bin/python -m room_explorer.server
 ```
 
-Select a room, then choose **Enter with gestures** and allow camera access. Choose **Use keyboard & mouse** for computer controls. Return to **Rooms** to choose a different control mode. Press `Ctrl+C` in the server terminal to stop it. [Open Room Explorer](http://127.0.0.1:8181/)
+Select a room and choose **Enter room**. Inside the room, switch between **Gestures** and **Keyboard & mouse** at any time from the bar at the top; the room stays loaded and the app remembers your choice for next time. Press `Ctrl+C` in the server terminal to stop it. [Open Room Explorer](http://127.0.0.1:8181/)
 
 ### Navigation
 
-- In **Camera gestures**, face the camera and allow camera access. Move an open palm to look around. Hold up just your index finger to move forward and lower it to stop.
+- In **Gestures**, face the camera and allow camera access. Move an open palm to look around. Hold up just your index finger to move forward and lower it to stop.
 - Expand **Gesture controls** under the camera preview to adjust **Palm-look sensitivity**. The original response is 100%.
 - In **Keyboard & mouse**, drag in the room to look around. Walk with `W` `A` `S` `D`. Forward movement stays level as you look up or down.
 - Press `R` to return to the starting view. Select **Fullscreen** to hide the browser chrome or **Rooms** to return to the room picker.
@@ -43,11 +43,16 @@ git lfs pull --include="examples/andys_kitchen_interactive/**,examples/arissa_ki
 
 The room menu lists two shared rooms: **Andy's Kitchen Interactive** and **Arissa's Kitchen Interactive** (37 movable objects, trained on Colab from five captures). Rooms you build or import locally appear after them. The other saved rooms stay in `examples/` but are not in the menu; add one back in `BUNDLED_ROOMS` in `room_explorer/server.py`.
 
-With gestures enabled, center the ring on a nearby object and make a fist. Move your hand to carry the object, then open your palm to place it at its starting height. Losing hand tracking cancels the pickup.
+Every movable object has a dot on it; hover a dot to see the object's name.
 
-In **Keyboard & mouse**, choose an item from **Move object** and drag it in the room. Selecting an item locks the view. Click **Done** to walk again. Reopening the room restores the original object positions.
+- In **Keyboard & mouse**, press on a dot and drag to slide that object along the floor. Let go to drop it. Dragging anywhere else still looks around, so you never have to pick an object from a list or lock the view.
+- In **Gestures**, the dots show what can be picked up. Center the ring on a nearby object and make a fist. Move your hand to carry the object, then open your palm to place it at its starting height. Losing hand tracking cancels the pickup.
+
+Reopening the room restores the original object positions.
 
 Each room opens from its saved splats and camera settings.
+
+To share a room with the team, copy its folder (`scene.ply`, `settings.json`, `objects/`) into `examples/<name>/`, add a line for it to `BUNDLED_ROOMS` in `room_explorer/server.py`, and commit. `.gitattributes` keeps `scene*.ply` in Git LFS; add a pattern for the new room's `objects/*.ply` as well.
 
 ### Train and segment a new capture
 
@@ -61,10 +66,10 @@ python3 -m room_explorer.segment .room-explorer/exports/my-room --prompts "mug, 
 
 Training writes `scene.ply`, `settings.json`, and the aligned views in `work/`. Segmentation adds an `objects/` folder containing the movable objects and background. The [Colab notebook](notebooks/room_explorer.ipynb) runs the same commands on a GPU runtime and can download the viewer files as a ZIP.
 
-To open a refined kitchen on your Mac, extract the ZIP to a folder named `Andy's Kitchen` containing `scene.ply` and `settings.json`, then register it and refresh the app.
+To open a room trained on Colab, unzip the download into a folder that contains `scene.ply`, `settings.json` and (if segmented) `objects/`, then register it and refresh the app.
 
 ```bash
-.room-explorer/venv/bin/python -m room_explorer.server --import-scene "path/to/Andy's Kitchen"
+.room-explorer/venv/bin/python -m room_explorer.server --import-scene path/to/my-room
 ```
 
 Moving an object can expose a surface that was hidden throughout the capture. Pass `--patch-surfaces` to the segmentation command to estimate flat surfaces beneath movable objects. If the aligned training data is stored separately, pass its directory with `--work`. To patch an existing export, run the hole-fill tool on its object bundle.

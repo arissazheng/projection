@@ -43,10 +43,7 @@ function loadAsset(app, url) {
 
 export async function attachObjects(viewer, url, signal, onSelection) {
   const { app } = viewer;
-  const picker = document.querySelector('#object-picker');
-  const select = document.querySelector('#object-select');
-  const overlay = document.querySelector('#object-drag');
-  const marker = document.querySelector('#object-marker');
+  const layer = document.querySelector('#object-dots');
   const folder = `${url}/objects`;
   const response = await fetch(`${folder}/objects.json`, { signal });
   if (!response.ok) throw new Error('Could not load the object list.');
@@ -74,27 +71,44 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     const name = counts.get(label) > 1 ? `${label} ${number}` : label;
     return { entity, center: [-center[0], -center[1], center[2]], label: name };
   });
-  let selected;
   let drag;
   let held;
-  select.replaceChildren(new Option('Choose an object', ''), ...items.map(({ label }, index) => new Option(label, index)));
-  picker.hidden = false;
+
+  // A dot on every movable object tells people what can be moved. With a mouse, drag a dot to slide
+  // its object along the floor; with gestures, the dots mark what a fist can pick up.
+  const dots = items.map((item) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = 'object-dot';
+    dot.dataset.label = item.label;
+    dot.setAttribute('aria-label', `Move ${item.label}`);
+    layer.append(dot);
+    item.dot = dot;
+    return dot;
+  });
+  layer.hidden = false;
   app.renderNextFrame = true;
 
-  function updateMarker() {
-    if (!selected) return;
-    const point = worldCenter(selected);
-    const screen = camera.worldToScreen(point);
-    marker.hidden = screen.z <= 0 || screen.x < 0 || screen.y < 0 ||
-      screen.x > overlay.clientWidth || screen.y > overlay.clientHeight;
-    marker.style.left = `${screen.x}px`;
-    marker.style.top = `${screen.y}px`;
+  function placeDots() {
+    const { clientWidth: width, clientHeight: height } = layer;
+    for (const item of items) {
+      const screen = camera.worldToScreen(worldCenter(item));
+      item.dot.hidden = screen.z <= 0 || screen.x < 0 || screen.y < 0 || screen.x > width || screen.y > height;
+      item.dot.style.left = `${screen.x}px`;
+      item.dot.style.top = `${screen.y}px`;
+    }
+  }
+
+  function setHeld(next) {
+    held?.item.dot.classList.remove('active');
+    held = next;
+    held?.item.dot.classList.add('active');
   }
 
   function release() {
     if (!held) return;
     held.item.entity.setPosition(held.original);
-    held = undefined;
+    setHeld(undefined);
     app.renderNextFrame = true;
   }
 
@@ -102,7 +116,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     if (pose === 'look' && held) {
       const position = held.item.entity.getPosition();
       held.item.entity.setPosition(position.x, held.original.y, position.z);
-      held = undefined;
+      setHeld(undefined);
       app.renderNextFrame = true;
       return 'Object placed';
     }
@@ -113,7 +127,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     if (!held) {
       const target = pickupTarget(items, cameraEntity, width, height);
       if (!target) return 'Center a nearby object';
-      held = { item: target, original: target.entity.getPosition().clone() };
+      setHeld({ item: target, original: target.entity.getPosition().clone() });
       if (relative) {
         const center = worldCenter(target);
         const screen = camera.worldToScreen(center);
@@ -138,57 +152,59 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     return `Holding ${held.item.label} · Open palm to place`;
   }
 
-  function planePoint(event) {
-    const bounds = overlay.getBoundingClientRect();
+  function planePoint(event, item) {
+    const bounds = layer.getBoundingClientRect();
     const ray = camera.screenToWorld(event.clientX - bounds.left, event.clientY - bounds.top, 1);
     const origin = cameraEntity.getPosition();
     const dy = ray.y - origin.y;
     if (Math.abs(dy) < 0.001) return null;
-    const distance = (selected.center[1] - origin.y) / dy;
+    const distance = (worldCenter(item).y - origin.y) / dy;
     if (distance <= 0 || distance > camera.farClip) return null;
     return [origin.x + (ray.x - origin.x) * distance, origin.z + (ray.z - origin.z) * distance];
   }
 
-  function updateSelection() {
-    selected = select.value === '' ? undefined : items[Number(select.value)];
-    if (drag && overlay.hasPointerCapture(drag.id)) overlay.releasePointerCapture(drag.id);
+  function endDrag() {
+    if (!drag) return;
+    drag.item.dot.classList.remove('active');
     drag = undefined;
-    overlay.hidden = !selected;
-    onSelection(Boolean(selected));
-    updateMarker();
+    onSelection(false);
   }
 
-  select.addEventListener('change', updateSelection, { signal });
+  items.forEach((item) => {
+    const { dot } = item;
+    dot.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || drag || held) return;
+      const point = planePoint(event, item);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      drag = { id: event.pointerId, item, point, position: item.entity.getPosition().clone() };
+      dot.setPointerCapture(event.pointerId);
+      dot.classList.add('active');
+      onSelection(true);
+    }, { signal });
+    dot.addEventListener('pointermove', (event) => {
+      if (drag?.id !== event.pointerId) return;
+      const point = planePoint(event, item);
+      if (!point) return;
+      const { x, y, z } = drag.position;
+      item.entity.setPosition(x + point[0] - drag.point[0], y, z + point[1] - drag.point[1]);
+      app.renderNextFrame = true;
+      placeDots();
+    }, { signal });
+    dot.addEventListener('lostpointercapture', endDrag, { signal });
+  });
 
-  overlay.addEventListener('pointerdown', (event) => {
-    if (!selected || event.button !== 0 || drag) return;
-    const point = planePoint(event);
-    if (!point) return;
-    drag = { id: event.pointerId, point, position: selected.entity.getPosition().clone() };
-    overlay.setPointerCapture(drag.id);
-  }, { signal });
-  overlay.addEventListener('pointermove', (event) => {
-    if (drag?.id !== event.pointerId) return;
-    const point = planePoint(event);
-    if (!point) return;
-    const { x, y, z } = drag.position;
-    selected.entity.setPosition(x + point[0] - drag.point[0], y, z + point[1] - drag.point[1]);
-    app.renderNextFrame = true;
-    updateMarker();
-  }, { signal });
-  overlay.addEventListener('lostpointercapture', () => { drag = undefined; }, { signal });
-  app.on('frameend', updateMarker);
+  app.on('frameend', placeDots);
   signal.addEventListener('abort', () => {
     release();
-    app.off('frameend', updateMarker);
-    picker.hidden = overlay.hidden = marker.hidden = true;
+    endDrag();
+    app.off('frameend', placeDots);
+    for (const dot of dots) dot.remove();
+    layer.hidden = true;
   }, { once: true });
   return {
     grabInput,
     release,
-    endSelection() {
-      select.value = '';
-      updateSelection();
-    },
   };
 }

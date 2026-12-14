@@ -6,6 +6,7 @@ import { bindNavigation, cameraControls } from './navigation.js';
 const DEFAULT_MODE = 'gestures';
 const ROOM_ORDER = ["Andy's Kitchen Interactive", "Arissa's Kitchen Interactive"];
 const SENSITIVITY_KEY = 'room-explorer.palmSensitivity';
+const MODE_KEY = 'room-explorer.mode';
 
 const landing = document.querySelector('#landing');
 const landingStatus = document.querySelector('#landing-status');
@@ -14,18 +15,16 @@ const roomList = document.querySelector('#room-list');
 const roomTitle = document.querySelector('#room-title');
 const previewFrame = document.querySelector('#preview-frame');
 const roomPreview = document.querySelector('#room-preview');
-const modeButtons = [...document.querySelectorAll('#view-modes button')];
+const enterButton = document.querySelector('#enter-room');
+const modeToggle = [...document.querySelectorAll('#mode-toggle button')];
 const stage = document.querySelector('#stage');
 const viewport = document.querySelector('#viewport');
 const surface = document.querySelector('#render-surface');
 const viewStatus = document.querySelector('#view-status');
 const viewerNotice = document.querySelector('#viewer-notice');
 const viewerRoomName = document.querySelector('#viewer-room-name');
-const viewerModeName = document.querySelector('#viewer-mode-name');
-const desktopTools = document.querySelector('#desktop-tools');
-const doneMoving = document.querySelector('#done-moving');
 const keyboardGuide = document.querySelector('#keyboard-guide');
-const movingGuide = document.querySelector('#moving-guide');
+const dotGuide = document.querySelector('#dot-guide');
 const fullscreenButton = document.querySelector('#fullscreen-button');
 const recordButton = document.querySelector('#record-button');
 const fullscreenLabel = document.querySelector('#fullscreen-label');
@@ -64,6 +63,11 @@ let refreshVersion = 0;
 let selectedRoom;
 let currentRoom;
 let lastEntryMode = DEFAULT_MODE;
+try {
+  if (localStorage.getItem(MODE_KEY) === 'keyboard') lastEntryMode = 'keyboard';
+} catch {
+  // Start in the default mode.
+}
 let pendingViewer = Promise.resolve();
 let viewMode = DEFAULT_MODE;
 let viewer;
@@ -106,11 +110,9 @@ function updateViewerControls() {
   const gesturing = Boolean(gestureSession);
   const keyboard = viewMode === 'keyboard';
   stage.dataset.mode = viewMode;
-  viewerModeName.textContent = keyboard ? 'Keyboard & mouse' : 'Camera gestures';
-  desktopTools.hidden = !keyboard || !ready;
-  doneMoving.hidden = !movingObject;
-  keyboardGuide.hidden = !ready || !keyboard || movingObject;
-  movingGuide.hidden = !ready || !keyboard || !movingObject;
+  for (const button of modeToggle) button.setAttribute('aria-pressed', String(button.dataset.mode === viewMode));
+  keyboardGuide.hidden = !ready || !keyboard;
+  dotGuide.hidden = !movableObjects;
   gestureVideo.hidden = gestureHelp.hidden = !gesturing;
   gestureRetry.hidden = !ready || gesturing;
   grabHelp.hidden = !movableObjects;
@@ -211,7 +213,6 @@ async function mountScene(scene, signal) {
         const startingView = camera.get();
         camera.set(startingView);
         navigation = bindNavigation(handle, surface, signal, () => {
-          if (movingObject) movableObjects?.endSelection();
           navigation.clear();
           movableObjects?.release();
           handle.events.fire('navigateCancel');
@@ -272,7 +273,7 @@ function selectRoom(room) {
     if (room.preview) roomPreview.src = room.preview;
     else roomPreview.removeAttribute('src');
   }
-  for (const button of modeButtons) button.disabled = false;
+  enterButton.disabled = false;
 }
 
 function applyRoute() {
@@ -293,7 +294,7 @@ function applyRoute() {
     if (path) history.replaceState(null, '', '/');
     if (returning) {
       if (document.fullscreenElement) document.exitFullscreen().catch(console.error);
-      modeButtons.find(({ dataset }) => dataset.view === lastEntryMode)?.focus({ preventScroll: true });
+      enterButton.focus({ preventScroll: true });
     }
     return;
   }
@@ -307,7 +308,9 @@ function applyRoute() {
   const mode = requested === 'keyboard' || requested === 'projector' ? 'keyboard' : DEFAULT_MODE;
   const nextUrl = roomUrl(room, mode, url);
   if (nextUrl.href !== url.href) history.replaceState(history.state, '', nextUrl);
-  if (room.url !== currentRoom?.url || mode !== viewMode) {
+  if (room.url === currentRoom?.url && mode !== viewMode) {
+    setViewMode(mode);
+  } else if (room.url !== currentRoom?.url) {
     if (sceneSession) closeViewer();
     openViewer(room, mode);
     viewport.focus({ preventScroll: true });
@@ -364,7 +367,7 @@ function renderScenes(scenes) {
     roomTitle.textContent = 'Select a room';
     previewFrame.hidden = true;
     roomPreview.removeAttribute('src');
-    for (const button of modeButtons) button.disabled = true;
+    enterButton.disabled = true;
   }
 
   const builds = scenes.filter(({ state }) => state !== 'ready');
@@ -415,14 +418,34 @@ roomList.addEventListener('click', (event) => {
   if (room) selectRoom(room);
 });
 
-for (const button of modeButtons) {
-  button.addEventListener('click', () => {
-    if (!selectedRoom) return;
-    lastEntryMode = button.dataset.view;
-    history.pushState({ fromHome: true }, '', roomUrl(selectedRoom, lastEntryMode, new URL('/', location.origin)));
-    applyRoute();
-  });
+enterButton.addEventListener('click', () => {
+  if (!selectedRoom) return;
+  history.pushState({ fromHome: true }, '', roomUrl(selectedRoom, lastEntryMode, new URL('/', location.origin)));
+  applyRoute();
+});
+
+// Switch between gestures and keyboard & mouse inside a room, without reloading it.
+function setViewMode(mode) {
+  lastEntryMode = mode;
+  try {
+    localStorage.setItem(MODE_KEY, mode);
+  } catch {
+    // Remember the mode for this visit only.
+  }
+  if (!currentRoom || mode === viewMode) return;
+  viewMode = mode;
+  logEvent('mode', { mode });
+  history.replaceState(history.state, '', roomUrl(currentRoom, mode));
+  if (mode === 'keyboard') {
+    stopGestures();
+    movableObjects?.release();
+  }
+  updateViewerControls();
+  if (mode === 'gestures') startCameraMode();
+  viewport.focus({ preventScroll: true });
 }
+
+for (const button of modeToggle) button.addEventListener('click', () => setViewMode(button.dataset.mode));
 
 document.querySelector('#home-button').addEventListener('click', () => {
   if (history.state?.fromHome) {
@@ -472,10 +495,6 @@ importDialog.addEventListener('close', () => {
   importStatus.textContent = '';
 });
 
-doneMoving.addEventListener('click', () => {
-  movableObjects?.endSelection();
-  viewport.focus();
-});
 
 importForm.addEventListener('submit', async (event) => {
   event.preventDefault();

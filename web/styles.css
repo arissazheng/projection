@@ -144,12 +144,11 @@ button.primary:enabled:hover { background: #fbe6be; border-color: #fbe6be; }
   gap: .65rem 1.25rem;
   padding: .68rem var(--edge);
 }
-.viewer-room, .viewer-actions, .object-tools, .picker { display: flex; align-items: center; gap: .55rem; }
-.viewer-room, .viewer-title, .picker { min-width: 0; }
+.viewer-room, .viewer-actions { display: flex; align-items: center; gap: .55rem; }
+.viewer-room, .viewer-title { min-width: 0; }
 .viewer-room { gap: .85rem; }
 .viewer-title h1 { font: 650 1.2rem/1.2 var(--font); letter-spacing: -.02em; }
-#viewer-mode-name { margin-top: .15rem; color: var(--muted); font-size: .75rem; }
-.viewer-actions, .object-tools { flex-wrap: wrap; }
+.viewer-actions { flex-wrap: wrap; }
 .viewer-actions { justify-content: flex-end; }
 #home-button, #fullscreen-button {
   display: inline-flex;
@@ -158,7 +157,9 @@ button.primary:enabled:hover { background: #fbe6be; border-color: #fbe6be; }
   gap: .4rem;
   white-space: nowrap;
 }
-#object-select { min-width: 0; max-width: min(13rem, 40vw); }
+.mode-toggle { display: inline-flex; padding: .15rem; border: 1px solid var(--line, #ffffff26); border-radius: .6rem; }
+.mode-toggle button { border: 0; background: transparent; white-space: nowrap; }
+.mode-toggle button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .fullscreen-icon {
   width: .75rem;
   height: .75rem;
@@ -167,11 +168,11 @@ button.primary:enabled:hover { background: #fbe6be; border-color: #fbe6be; }
 }
 
 #viewport { position: relative; isolation: isolate; min-width: 0; overflow: hidden; outline: 0; }
-#render-surface, .view-status, #object-drag { position: absolute; inset: 0; }
+#render-surface, .view-status, #object-dots { position: absolute; inset: 0; }
 #render-surface canvas { cursor: grab !important; touch-action: none; }
-#render-surface canvas:active, #object-drag:active { cursor: grabbing !important; }
-#object-drag { cursor: grab; touch-action: none; }
-#grab-reticle, #object-marker {
+#render-surface canvas:active { cursor: grabbing !important; }
+#object-dots { z-index: 1; pointer-events: none; }
+#grab-reticle {
   position: absolute;
   z-index: 1;
   transform: translate(-50%, -50%);
@@ -181,7 +182,43 @@ button.primary:enabled:hover { background: #fbe6be; border-color: #fbe6be; }
   pointer-events: none;
 }
 #grab-reticle { top: 50%; left: 50%; width: .65rem; height: .65rem; }
-#object-marker { width: 1rem; height: 1rem; border-color: var(--accent); }
+
+/* A dot on every movable object. Drag one with the mouse to slide its object; with gestures they mark what a fist can pick up. */
+.object-dot {
+  position: absolute;
+  width: .75rem;
+  height: .75rem;
+  min-height: 0;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 2px solid #10120f;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: .9;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+.object-dot::before { content: ''; position: absolute; inset: -.5rem; border-radius: 50%; }
+.object-dot::after {
+  content: attr(data-label);
+  position: absolute;
+  left: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: .05rem .35rem;
+  border-radius: .25rem;
+  background: rgb(16 18 15 / .75);
+  color: #f4f5ef;
+  font-size: .72rem;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
+}
+.object-dot:hover::after, .object-dot:focus-visible::after, .object-dot.active::after { opacity: 1; }
+.object-dot.active { width: 1rem; height: 1rem; background: #fff; cursor: grabbing; opacity: 1; }
+#stage[data-mode="gestures"] .object-dot { cursor: default; }
 .view-status {
   display: grid;
   place-items: center;
@@ -319,8 +356,7 @@ input::file-selector-button {
   .viewer-room { flex: 1 1 100%; }
   .viewer-actions { justify-content: flex-start; flex: 1 1 auto; }
   .viewer-actions #fullscreen-button { margin-left: auto; }
-  .object-tools:has(.picker:not([hidden])) { flex-basis: 100%; }
-  #object-select { max-width: 70vw; }
+  .mode-toggle { flex-basis: 100%; }
 }
 @media (max-width: 26rem) {
   .room-thumbnail { display: none; }
