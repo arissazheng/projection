@@ -1,6 +1,6 @@
 # Room Explorer
 
-Room Explorer is a CS 180 project for walking through a 3D room built from a video or a set of overlapping photos. The browser app handles capture uploads, camera navigation, and moving segmented objects.
+Room Explorer is a CS 180 project for making 3D walkthroughs from video or overlapping photos. The browser app opens saved rooms with camera navigation and movable objects.
 
 ## Run locally
 
@@ -11,29 +11,15 @@ bash setup.sh
 .room-explorer/venv/bin/python -m room_explorer.server
 ```
 
-Open the app, select a room on the left, then choose a view mode on the right. Press `Ctrl+C` in the server terminal to stop it. [Open Room Explorer](http://127.0.0.1:8181/)
+Select a room, then choose **Enter with gestures** and allow camera access. Choose **Use keyboard & mouse** for computer controls. Return to **Rooms** to choose a different control mode. Press `Ctrl+C` in the server terminal to stop it. [Open Room Explorer](http://127.0.0.1:8181/)
 
 ### Navigation
 
-- In **Keyboard & mouse**, drag in the room to look around. Walk with `W` `A` `S` `D`. Forward movement stays level as you look up or down.
-- Press `R` to return to the starting view.
 - In **Camera gestures**, face the camera and allow camera access. Move an open palm to look around. Hold up just your index finger to move forward and lower it to stop.
-- Select **Fullscreen** to hide the browser chrome, or **Rooms** to choose another room or view mode.
+- Expand **Gesture controls** under the camera preview to adjust **Palm-look sensitivity**. The original response is 100%.
+- In **Keyboard & mouse**, drag in the room to look around. Walk with `W` `A` `S` `D`. Forward movement stays level as you look up or down.
+- Press `R` to return to the starting view. Select **Fullscreen** to hide the browser chrome or **Rooms** to return to the room picker.
 - Click **Record** to capture a session for debugging or a user study. The browser asks which screen or tab to share; choose this tab. Room Explorer records that screen, the webcam, and a log of room and mode changes plus every hand-tracking frame (pose, gesture status, landmarks). Click **Stop recording** and the files are saved in `.room-explorer/recordings/<date-time>/`. Summarize sessions with `python -m room_explorer.recording_summary .room-explorer/recordings/*`.
-
-### Projector mode
-
-If you already installed Room Explorer, rerun `bash setup.sh` to download the pose model. Move the browser onto the projector display, select a room, and choose **Projector**.
-
-1. Aim the camera toward the wall from behind the player. Keep both shoulders and hips in view across the walking area. The feet and projection corners can be outside the camera frame. Raise or offset the projector so its beam clears the walking area. In a dark room, aim a soft light at the player and keep it off the wall.
-2. Leave **Tracking** set to **Upper body** and choose the camera in the preview. Select **Enter room**, face the wall, and stand still briefly while tracking starts.
-3. Take short steps toward the wall to move deeper into the room, away to back up, and sideways to strafe. Forward and backward movement update when torso length, shoulder width, and hip width change in the same direction. Press `C` to open Projector controls, or `R` to reset the virtual view and take a new starting position.
-
-Use the arrow keys to look around. With **Head aim** enabled, start upright, then tilt your head toward either shoulder and hold briefly to turn the view in that direction. Straighten your head to stop turning. Head aim uses both ears and shoulders. Upper-body tracking pauses if your shoulders or hips leave the frame.
-
-If the camera can see the player's feet across the entire walking area, choose **Floor marks** for perspective calibration. Mark a rectangle roughly 1.5 m on each side, with the front edge parallel to the wall. Follow the on-screen order to capture all four corners and the center. The preview dot shows where the camera sees your feet.
-
-In a room with movable objects, hold an open palm beside your body, center the reticle on a nearby object, then make a fist to pick it up. Move your hand to carry it and open your palm to place it. If tracking drops mid-grab, the object returns to its pickup position. Use a wireless keyboard or have someone operate setup from the computer.
 
 ### Capture a room
 
@@ -47,7 +33,7 @@ Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--s
 
 ## Segmentation and object movement
 
-### Open the shared rooms
+### Open the saved rooms
 
 After cloning or pulling the repo, use Git LFS to download the shared room assets.
 
@@ -55,15 +41,13 @@ After cloning or pulling the repo, use Git LFS to download the shared room asset
 git lfs pull --include="examples/**"
 ```
 
-- **Andy's Kitchen** opens the reconstruction saved from `IMG_3049`, with its original starting camera.
-- **Arissa's Kitchen 6** opens Arissa's kitchen reconstruction, with its original starting camera.
-- **Arissa's Kitchen 6 · Interactive** is the same kitchen rebuilt on Colab from all five captures, with 37 movable objects found by SAM 3 (bottles, shoes, boxes, dish racks, coffee makers, a toaster, a kettle and more).
-- **Jimmy segmentation test** opens the shared room with 19 segmented objects.
-- **Andy's Kitchen · Interactive** includes a lidded pot, electric kettle, utensil holder, paper towel roll, and oil bottle. With gestures enabled, center the ring on a nearby object and make a fist. Move your hand to carry the object, then open your palm to place it at its starting height. Losing hand tracking cancels the pickup.
+The bundled rooms are **Jimmy segmentation test**, **Test 1** (the original kitchen capture), and **Test 2** (the interactive kitchen). **Andy's Kitchen** is the refined kitchen import when installed locally. The bundled **Arissa's Kitchen 6** opens Arissa's reconstruction, and **Arissa's Kitchen 6 · Interactive** includes 37 movable objects.
+
+With gestures enabled, center the ring on a nearby object and make a fist. Move your hand to carry the object, then open your palm to place it at its starting height. Losing hand tracking cancels the pickup.
 
 In **Keyboard & mouse**, choose an item from **Move object** and drag it in the room. Selecting an item locks the view. Click **Done** to walk again. Reopening the room restores the original object positions.
 
-The rooms open directly from their saved splats and camera settings, so everyone can see the same reconstruction without processing the original video.
+Each room opens from its saved splats and camera settings.
 
 ### Train and segment a new capture
 
@@ -77,10 +61,10 @@ python3 -m room_explorer.segment .room-explorer/exports/my-room --prompts "mug, 
 
 Training writes `scene.ply`, `settings.json`, and the aligned views in `work/`. Segmentation adds an `objects/` folder containing the movable objects and background. The [Colab notebook](notebooks/room_explorer.ipynb) runs the same commands on a GPU runtime and can download the viewer files as a ZIP.
 
-To view the result on your Mac, extract the ZIP and register the folder containing `scene.ply` and `settings.json`. The new room appears in your scene menu when you refresh.
+To open a refined kitchen on your Mac, extract the ZIP to a folder named `Andy's Kitchen` containing `scene.ply` and `settings.json`, then register it and refresh the app.
 
 ```bash
-.room-explorer/venv/bin/python -m room_explorer.server --import-scene path/to/my-room
+.room-explorer/venv/bin/python -m room_explorer.server --import-scene "path/to/Andy's Kitchen"
 ```
 
 Moving an object can expose a surface that was hidden throughout the capture. Pass `--patch-surfaces` to the segmentation command to estimate flat surfaces beneath movable objects. If the aligned training data is stored separately, pass its directory with `--work`. To patch an existing export, run the hole-fill tool on its object bundle.

@@ -28,10 +28,11 @@ VIEWER = REPO / 'web'
 SUPERSPLAT = TOOLS / 'supersplat' / 'package' / 'public'
 MEDIAPIPE = TOOLS / 'mediapipe'
 EXAMPLES = REPO / 'examples'
+ROOM_PREVIEW = 'preview.webp'
 BUNDLED_ROOMS = {
-    '1d9ba403-8a8c-408e-8708-a0cc6f378343': ('andys_kitchen', "Andy's Kitchen"),
+    '1d9ba403-8a8c-408e-8708-a0cc6f378343': ('andys_kitchen', 'Test 1'),
     'room1': ('jimmy_segmentation_test', 'Jimmy segmentation test'),
-    'kitchen-interactive': ('andys_kitchen_interactive', "Andy's Kitchen · Interactive"),
+    'kitchen-interactive': ('andys_kitchen_interactive', 'Test 2'),
     'arissa-kitchen-6': ('arissa_kitchen_6', "Arissa's Kitchen 6"),
     'arissa-kitchen-6-interactive': ('arissa_kitchen_6_interactive', "Arissa's Kitchen 6 · Interactive"),
 }
@@ -124,6 +125,8 @@ def import_scene(source: Path) -> str:
         result.mkdir()
         shutil.copy2(model, result)
         shutil.copy2(settings, result)
+        if (preview := source / ROOM_PREVIEW).is_file():
+            shutil.copy2(preview, result)
         if files:
             destination = result / 'objects'
             destination.mkdir()
@@ -172,6 +175,11 @@ def create_app(steps: int) -> Flask:
     worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='room-reconstruction')
     active: set[str] = set()
 
+    def add_preview(status: dict, result: Path) -> dict:
+        if (result / ROOM_PREVIEW).is_file():
+            status['preview'] = url_for('room_files', scene_id=status['id'], filename=ROOM_PREVIEW)
+        return status
+
     def scene_status(scene: Path) -> dict:
         status = json.loads((scene / 'status.json').read_text(encoding='utf-8'))
         if scene.name in BUNDLED_ROOMS:
@@ -179,12 +187,14 @@ def create_app(steps: int) -> Flask:
         if status['state'] in ACTIVE_STATES and scene.name not in active:
             status.update(state='failed', message='Processing was interrupted. Import the capture again.')
         if status['state'] == 'ready':
+            result = scene / 'result'
             status['url'] = url_for('open_scene', scene_id=scene.name)
             if scene.name not in BUNDLED_ROOMS:
                 status['canAddClips'] = True
                 status['hasFrames'] = (scene / FRAMES).is_dir()
-            if object_scene_available(scene / 'result'):
+            if object_scene_available(result):
                 status['objects'] = True
+            add_preview(status, result)
         return status
 
     @app.get('/')
@@ -203,11 +213,11 @@ def create_app(steps: int) -> Flask:
         ]
         scenes.sort(key=lambda status: status['createdAt'], reverse=True)
         for scene_id, result in bundled.items():
-            scenes.append({
+            scenes.append(add_preview({
                 'id': scene_id, 'title': BUNDLED_ROOMS[scene_id][1], 'state': 'ready',
                 'url': url_for('open_scene', scene_id=scene_id),
                 'objects': object_scene_available(result),
-            })
+            }, result))
         return jsonify(scenes)
 
     def same_origin() -> None:
@@ -339,7 +349,7 @@ def create_app(steps: int) -> Flask:
 
     @app.get('/room/<scene_id>/<filename>')
     def room_files(scene_id, filename):
-        if filename not in {'scene.ply', 'settings.json'}:
+        if filename not in {'scene.ply', 'settings.json', ROOM_PREVIEW}:
             abort(404)
         return send_from_directory(room_result(scene_id), filename)
 
