@@ -158,7 +158,8 @@ def align_images(dataset: Path, images: Path, kind: str, count: int,
     extraction = pycolmap.FeatureExtractionOptions(num_threads=COLMAP_THREADS)
     extraction.sift.max_num_features = 4096
     matching = pycolmap.FeatureMatchingOptions(num_threads=COLMAP_THREADS)
-    device = pycolmap.Device.cpu
+    # The pycolmap-cuda12 build (installed by setup.sh --cuda) runs SIFT and matching on the GPU.
+    device = pycolmap.Device.cuda if getattr(pycolmap, 'has_cuda', False) else pycolmap.Device.cpu
 
     report('features', f'Finding visual features in {count} images…')
     if kind == 'video':

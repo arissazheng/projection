@@ -28,6 +28,10 @@ fi
 if [[ ${1:-} == --cuda ]]; then
     python=python3
     "$python" -m pip install -r requirements.txt ninja gsplat==1.5.3 scipy 'transformers>=5.24,<6' accelerate
+    # Same pycolmap version, built with CUDA, so feature matching runs on the GPU.
+    pycolmap_version=$(sed -n 's/^pycolmap==//p' requirements.txt)
+    "$python" -m pip uninstall -y pycolmap
+    "$python" -m pip install "pycolmap-cuda12==$pycolmap_version"
 else
     command -v uv >/dev/null || { echo 'Install uv first.' >&2; exit 1; }
     python=.room-explorer/venv/bin/python
