@@ -4,7 +4,7 @@ import { attachObjects } from './movable-objects.js';
 import { bindNavigation, cameraControls } from './navigation.js';
 
 const DEFAULT_MODE = 'gestures';
-const ROOM_ORDER = ["Andy's Kitchen", 'Jimmy segmentation test', 'Test 1', 'Test 2'];
+const ROOM_ORDER = ["Andy's Kitchen Interactive", "Arissa's Kitchen Interactive"];
 const SENSITIVITY_KEY = 'room-explorer.palmSensitivity';
 
 const landing = document.querySelector('#landing');

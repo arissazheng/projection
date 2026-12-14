@@ -38,10 +38,10 @@ Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--s
 After cloning or pulling the repo, use Git LFS to download the shared room assets.
 
 ```bash
-git lfs pull --include="examples/**"
+git lfs pull --include="examples/andys_kitchen_interactive/**,examples/arissa_kitchen_6_interactive/**"
 ```
 
-The bundled rooms are **Jimmy segmentation test**, **Test 1** (the original kitchen capture), and **Test 2** (the interactive kitchen). **Andy's Kitchen** is the refined kitchen import when installed locally. The bundled **Arissa's Kitchen 6** opens Arissa's reconstruction, and **Arissa's Kitchen 6 · Interactive** includes 37 movable objects.
+The room menu lists two shared rooms: **Andy's Kitchen Interactive** and **Arissa's Kitchen Interactive** (37 movable objects, trained on Colab from five captures). Rooms you build or import locally appear after them. The other saved rooms stay in `examples/` but are not in the menu; add one back in `BUNDLED_ROOMS` in `room_explorer/server.py`.
 
 With gestures enabled, center the ring on a nearby object and make a fist. Move your hand to carry the object, then open your palm to place it at its starting height. Losing hand tracking cancels the pickup.
 
