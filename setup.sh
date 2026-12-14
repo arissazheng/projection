@@ -73,7 +73,7 @@ install_package mediapipe vision_bundle.mjs \
 install_model() {
     local model="$tools_dir/mediapipe/$1.task"
     [[ -f "$model" ]] && return 0
-    curl -fsSL "https://storage.googleapis.com/mediapipe-models/$2/float16/1/$1.task" -o "$model.part"
+    curl -fsSL "https://storage.googleapis.com/mediapipe-models/$2/$1/float16/1/$1.task" -o "$model.part"
     mv "$model.part" "$model"
 }
 
