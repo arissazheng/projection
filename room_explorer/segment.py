@@ -2,6 +2,8 @@
 
 SAM 3 segments + tracks text-prompted objects across the aligned video frames, then
 depth-checked voting assigns each Gaussian splat to an object (or background).
+Each object then grows into the connected splats the views never showed as anything else
+(its back, underside and inside), so moving it carries all of it.
 
 Usage: python -m room_explorer.segment ROOM_EXPORT
 Outputs: objects.json, labels.npy, object_XX_<label>.ply, scene_without_objects.ply, preview.jpg
@@ -183,20 +185,29 @@ def render_depth(gs, viewmat, K, w, h):
     return torch.where(alpha[0, ..., 0] > 0.5, d, torch.full_like(d, float('inf')))
 
 
-def vote(means_np, gs_np, viewmats, Ks, label_maps, track_index, k, depth_tol):
-    """Each splat votes in every frame where its center is the visible surface. Returns votes + views."""
+def vote(means_np, gs_np, viewmats, Ks, label_maps, track_index, k, depth_tol, box_pad=0.25):
+    """Each splat votes in every frame where its center is the visible surface.
+
+    Returns two (splats x objects) count tables:
+      votes[s, o]  frames where splat s was visible and inside object o's mask;
+      chance[s, o] frames where splat s was visible and SAM 3 had object o in view near it
+                   (inside o's mask box, padded by box_pad). SAM 3 tracks in windows and
+                   misses objects in some frames, so a splat is judged only on the frames
+                   where its object was actually detected, not on every frame it appears in.
+    """
     import torch
     dev = 'cuda' if torch.cuda.is_available() else 'cpu'
     means = torch.from_numpy(means_np).to(dev)
     gs = tuple(torch.from_numpy(a).to(dev) for a in gs_np) if gs_np is not None else None
     n = len(means)
-    seen = torch.zeros(n, dtype=torch.int32, device=dev)
-    keys = []
+    votes = torch.zeros((n, k), dtype=torch.int16, device=dev)
+    chance = torch.zeros((n, k), dtype=torch.int16, device=dev)
     max_id = max(int(m.max()) for m in label_maps) if label_maps else 0
     lut = torch.full((max(max_id, max(track_index, default=0)) + 2,), -1, dtype=torch.int64, device=dev)
     for tid, idx in track_index.items():
         lut[tid] = idx
     ones = torch.ones(n, 1, device=dev)
+    one = torch.ones(1, dtype=torch.int16, device=dev)
     for f, labels_np in enumerate(label_maps):
         h, w = labels_np.shape
         V = torch.from_numpy(viewmats[f]).to(dev)
@@ -211,30 +222,87 @@ def vote(means_np, gs_np, viewmats, Ks, label_maps, track_index, k, depth_tol):
         idx = torch.nonzero(ok, as_tuple=True)[0]
         surf = depth[v[idx], u[idx]]
         visible = idx[torch.isfinite(surf) & ((z[idx] - surf).abs() <= depth_tol * surf + 1e-3)]
-        seen[visible] += 1
         lab = torch.from_numpy(labels_np.astype(np.int64)).to(dev)
-        tid = lab[v[visible], u[visible]]
-        hit = tid >= 0
-        obj = lut[tid[hit]]
-        keep = obj >= 0
-        keys.append(visible[hit][keep] * k + obj[keep])
-    keys = torch.cat(keys) if keys else torch.zeros(0, dtype=torch.int64, device=dev)
-    uniq, counts = torch.unique(keys, return_counts=True)
-    return uniq.cpu().numpy(), counts.cpu().numpy(), seen.cpu().numpy()
+        obj_map = torch.where(lab >= 0, lut[lab.clamp(min=0)], torch.full_like(lab, -1))
+        vu, vv = u[visible], v[visible]
+        obj = obj_map[vv, vu]
+        hit = obj >= 0
+        votes.index_put_((visible[hit], obj[hit]), one.expand(int(hit.sum())), accumulate=True)
+        for o in torch.unique(obj_map[obj_map >= 0]).tolist():
+            ys, xs = torch.nonzero(obj_map == o, as_tuple=True)
+            y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
+            py, px = (y1 - y0) * box_pad + 2, (x1 - x0) * box_pad + 2
+            near = (vu >= x0 - px) & (vu <= x1 + px) & (vv >= y0 - py) & (vv <= y1 + py)
+            chance[visible[near], o] += 1
+    return votes.cpu().numpy(), chance.cpu().numpy()
 
 
-def assign(uniq, counts, seen, n, k, min_views, min_fraction):
-    splat = uniq // k
-    obj = uniq % k
-    order = np.lexsort((-counts, splat))  # per splat, highest vote first
-    splat, obj, counts = splat[order], obj[order], counts[order]
-    first = np.ones(len(splat), bool)
-    first[1:] = splat[1:] != splat[:-1]
-    s, o, c = splat[first], obj[first], counts[first]
-    good = (c >= min_views) & (c >= min_fraction * seen[s])
-    labels = np.full(n, -1, np.int32)
-    labels[s[good]] = o[good]
-    return labels
+def assign(votes, chance, min_views, min_fraction):
+    """Label each splat with its most-voted object when the votes are frequent and consistent."""
+    best = votes.argmax(1)
+    rows = np.arange(len(votes))
+    c = votes[rows, best].astype(np.int32)
+    seen = chance[rows, best].astype(np.int32)
+    good = (c >= min_views) & (c >= min_fraction * np.maximum(seen, 1))
+    return np.where(good, best, -1).astype(np.int32)
+
+
+def merge_columns(table, remap, k):
+    """Sum count columns of merged groups: column g goes to remap[g] (dropped if -1)."""
+    out = np.zeros((len(table), k), np.int32)
+    for g, target in enumerate(remap[:table.shape[1]]):
+        if target >= 0:
+            out[:, target] += table[:, g]
+    return out
+
+
+def grow(means, scales, labels, votes, chance, min_splats, radius=0.012, pad=0.5, max_box=0.5,
+         reject_fraction=0.2, base_gap=0.004):
+    """Add the splats each object's surface votes missed: its back, underside and inside.
+
+    Starting from an object's labeled splats, take connected unlabeled splats (within a
+    radius scaled to the object's splat size) inside its padded box and above its base.
+    A splat is never taken when the views clearly showed it as something else: visible
+    with the object in view at least 3 times, yet inside its mask under reject_fraction
+    of those times. That keeps the wall, tile or counter behind an object in the room.
+    The PLY convention is +y down.
+    """
+    from scipy.spatial import cKDTree
+    labels = labels.copy()
+    added = {}
+    for o in range(votes.shape[1]):
+        own = np.nonzero(labels == o)[0]
+        if len(own) < min_splats:
+            continue
+        pts = means[own]
+        lo, hi = np.percentile(pts, [2, 98], axis=0)
+        size = hi - lo
+        if size.max() > max_box:
+            continue
+        r = max(radius, 1.5 * float(np.median(scales[own])))
+        # pad by the largest side on every axis: a box fit to the faces the camera saw can be
+        # thin along the axis it never looked down (an object against a wall).
+        blo, bhi = lo - (size.max() * pad + r), hi + (size.max() * pad + r)
+        bhi[1] = hi[1] - base_gap  # never below the object's base (the surface it rests on)
+        free = (labels < 0) & np.all((means >= blo) & (means <= bhi), 1)
+        rejected = (chance[:, o] >= 3) & (votes[:, o] < reject_fraction * chance[:, o])
+        cand = np.nonzero(free & ~rejected)[0]
+        if not len(cand):
+            continue
+        tree = cKDTree(means[cand])
+        taken = np.zeros(len(cand), bool)
+        frontier = pts
+        while len(frontier):
+            hits = tree.query_ball_point(frontier, r, return_sorted=False)
+            new = np.unique(np.fromiter((j for h in hits for j in h), np.int64))
+            new = new[~taken[new]] if len(new) else new
+            if not len(new):
+                break
+            taken[new] = True
+            frontier = means[cand[new]]
+        labels[cand[taken]] = o
+        added[o] = int(taken.sum())
+    return labels, added
 
 
 def robust_box(points):
@@ -290,7 +358,10 @@ def main():
     p.add_argument('--min-score', type=float, default=0.5)
     p.add_argument('--min-frames', type=int, default=3)
     p.add_argument('--min-views', type=int, default=3)
-    p.add_argument('--min-fraction', type=float, default=0.5)
+    p.add_argument('--min-fraction', type=float, default=0.5,
+                   help='share of the frames with the object in view where a splat must fall inside its mask')
+    p.add_argument('--no-grow', action='store_true',
+                   help="keep only splats seen on objects' surfaces (skip adding their backs and insides)")
     p.add_argument('--min-splats', type=int, default=100)
     p.add_argument('--depth-tol', type=float, default=0.05)
     p.add_argument('--max-area-frac', type=float, default=0.35, help='drop tracks whose mask ever covers more of the frame than this')
@@ -361,8 +432,8 @@ def main():
     gs = splat_params(rows)
     t1 = time.time()
     k = max(len(group_list), 1)
-    uniq, counts, seen = vote(gs[0], gs, viewmats, Ks, label_maps, track_index, k, args.depth_tol)
-    labels = assign(uniq, counts, seen, len(rows), k, args.min_views, args.min_fraction)
+    votes, chance = vote(gs[0], gs, viewmats, Ks, label_maps, track_index, k, args.depth_tol)
+    labels = assign(votes, chance, args.min_views, args.min_fraction)
     log(f'Voting done in {(time.time() - t1):.0f} s')
 
     # Merge same-prompt groups that occupy the same 3D box (track lost and re-found).
@@ -386,6 +457,17 @@ def main():
     for group in gids:
         remap[group] = object_ids[uf3.find(group)]
     labels = np.where(labels >= 0, remap[labels], -1).astype(np.int32)
+
+    if not args.no_grow and roots:
+        t2 = time.time()
+        votes = merge_columns(votes, remap, len(roots))
+        chance = merge_columns(chance, remap, len(roots))
+        scales = np.exp(gs[1]).max(1)
+        before = np.bincount(labels[labels >= 0], minlength=len(roots))
+        labels, added = grow(means, scales, labels, votes, chance, args.min_splats)
+        log(f'Grew objects in {time.time() - t2:.0f} s: ' + ', '.join(
+            f'{g}: {before[g]}+{n}' for g, n in sorted(added.items())))
+    del votes, chance
 
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as temporary:
