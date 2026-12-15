@@ -32,6 +32,7 @@ ROOM_PREVIEW = 'preview.webp'
 BUNDLED_ROOMS = {
     'kitchen-interactive': ('andys_kitchen_interactive', "Andy's Kitchen"),
     'arissa-kitchen-6-interactive': ('arissa_kitchen_6_interactive', "Arissa's Kitchen"),
+    'db0e02db-3c9c-44a5-b748-97b58b11f1eb': ('andys_kitchen_living_room', "Andy's Kitchen + Living Room"),
 }
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
@@ -52,6 +53,10 @@ def object_scene_available(scene: Path) -> bool:
 
 def bundled_result(scene_id: str) -> Path | None:
     if scene_id in BUNDLED_ROOMS:
+        local = JOBS / scene_id
+        if ((local / 'status.json').is_file() and (local / FRAMES).is_dir()
+                and is_ply(local / 'result' / 'scene.ply')):
+            return None
         result = EXAMPLES / BUNDLED_ROOMS[scene_id][0]
         if (result / 'settings.json').is_file() and (
             is_ply(result / 'scene.ply') or object_scene_available(result)
@@ -186,9 +191,10 @@ def create_app(steps: int) -> Flask:
         if status['state'] == 'ready':
             result = scene / 'result'
             status['url'] = url_for('open_scene', scene_id=scene.name)
-            if scene.name not in BUNDLED_ROOMS:
+            has_frames = (scene / FRAMES).is_dir()
+            if scene.name not in BUNDLED_ROOMS or has_frames:
                 status['canAddClips'] = True
-                status['hasFrames'] = (scene / FRAMES).is_dir()
+                status['hasFrames'] = has_frames
             if object_scene_available(result):
                 status['objects'] = True
             add_preview(status, result)
@@ -270,7 +276,8 @@ def create_app(steps: int) -> Flask:
             original = JOBS / str(UUID(scene_id))
         except ValueError:
             abort(404)
-        if not (original / 'status.json').is_file() or scene_id in BUNDLED_ROOMS:
+        saved_frames = original / FRAMES
+        if not (original / 'status.json').is_file() or (original.name in BUNDLED_ROOMS and not saved_frames.is_dir()):
             abort(404)
         status = json.loads((original / 'status.json').read_text(encoding='utf-8'))
         if status.get('state') != 'ready':
@@ -282,7 +289,6 @@ def create_app(steps: int) -> Flask:
             return jsonify(error='Choose one or more video clips to add.'), 400
         sources = [upload for upload in request.files.getlist('source') if upload.filename]
         source_names = [Path(upload.filename).name for upload in sources]
-        saved_frames = original / FRAMES
         if not saved_frames.is_dir():
             if not sources:
                 return jsonify(error='This room was built before frames were kept. '
