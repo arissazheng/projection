@@ -6,8 +6,8 @@
   <meta name="description" content="Room Explorer is a CS 180 project that turns a video of a real room into a gesture-controlled 3D walkthrough.">
   <meta name="theme-color" content="#151614">
   <title>Room Explorer — A CS 180 Project</title>
-  <link rel="stylesheet" href="styles.css?v=walkthrough">
-  <script src="explore.js?v=walkthrough" defer></script>
+  <link rel="stylesheet" href="styles.css?v=report-2">
+  <script src="explore.js?v=report-2" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -16,7 +16,7 @@
       <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Room Explorer</a>
       <nav aria-label="Main navigation">
         <a href="#method">Method</a>
-        <a href="#interaction">Recorded demo</a>
+        <a href="#interaction">Demo</a>
         <a href="#results">Results</a>
       </nav>
       <a class="source-link" href="https://github.com/arissazheng/projection">Source code</a>
@@ -25,23 +25,21 @@
 
   <main id="main">
     <section class="hero shell" id="top" aria-labelledby="hero-title">
-      <div>
+      <div class="hero-copy">
         <p class="label">CS 180 · Final project</p>
         <h1 id="hero-title">Walk into<br>your <em>video.</em></h1>
-      </div>
-      <div class="hero-copy">
         <p class="lede">Film a room with your phone. Walk through it again in your browser, look around, and pick up objects with your hands.</p>
-        <div class="walkthrough-actions">
-          <a class="button primary" data-walkthrough href="play/?room=kitchen-interactive">Play Andy’s Kitchen</a>
-          <a class="button secondary" data-walkthrough href="play/?room=hallway-clear">Play the Hallway</a>
-        </div>
+        <a class="button primary" href="play/">Open the interactive player</a>
       </div>
       <figure class="hero-view">
-        <iframe id="walkthrough-frame" src="play/?embed=1" title="Room Explorer interactive walkthrough"
-                loading="lazy" allow="camera; fullscreen" allowfullscreen></iframe>
+        <img id="room-image" src="assets/kitchen.webp" width="1160" height="735" alt="A reconstructed kitchen with a refrigerator, wooden countertop and stove" fetchpriority="high">
+        <div class="image-tag"><span class="tag-dot"></span>Andy’s Kitchen · 3D reconstruction</div>
         <figcaption class="view-strip">
-          <span>Seven rooms reconstructed from phone footage</span>
-          <a href="play/">Open the full-size player</a>
+          <span>Compare two viewpoints</span>
+          <div class="switch" role="group" aria-label="Kitchen viewpoint">
+            <button type="button" aria-pressed="true" data-image="assets/kitchen.webp" data-alt="Kitchen reconstruction from the starting viewpoint" data-for="room-image">Start</button>
+            <button type="button" aria-pressed="false" data-image="assets/kitchen-side.webp" data-alt="Kitchen reconstruction from a viewpoint shifted sideways" data-for="room-image">Step sideways</button>
+          </div>
         </figcaption>
       </figure>
     </section>
@@ -49,34 +47,22 @@
     <section id="method" class="section section-light">
       <div class="shell">
         <div class="section-head">
-          <div><p class="label">Reconstruction</p><h2>From footage to space</h2></div>
-          <p>In a video, the camera chooses where you look. We wanted the viewer to choose where to stand and what to look at.</p>
+          <h2>From footage to space</h2>
+          <p>Room Explorer turns phone videos or overlapping photos into a scene you can walk through in your browser.</p>
         </div>
-        <div class="method-figures">
-          <figure class="capture">
-            <div class="filmstrip">
-              <img src="assets/capture-0.webp" alt="The kitchen aisle, seen from the beginning of the capture" loading="lazy" width="416" height="740">
-              <img src="assets/capture-12.webp" alt="Another frame in the kitchen capture showing the stove and counter" loading="lazy" width="416" height="740">
-              <img src="assets/capture-24.webp" alt="A later frame in the overlapping kitchen footage" loading="lazy" width="416" height="740">
-            </div>
-            <figcaption>Overlapping frames from the phone video used to reconstruct Andy’s Kitchen.</figcaption>
-          </figure>
-          <figure class="feature-view viewpoint">
-            <img id="room-image" src="assets/kitchen.webp" width="1160" height="735" alt="Kitchen reconstruction from the starting viewpoint" loading="lazy">
-            <figcaption class="view-strip">
-              <span>Compare two viewpoints</span>
-              <div class="switch" role="group" aria-label="Kitchen viewpoint">
-                <button type="button" aria-pressed="true" data-image="assets/kitchen.webp" data-alt="Kitchen reconstruction from the starting viewpoint" data-for="room-image">Start</button>
-                <button type="button" aria-pressed="false" data-image="assets/kitchen-side.webp" data-alt="Kitchen reconstruction from a viewpoint shifted sideways" data-for="room-image">Step sideways</button>
-              </div>
-            </figcaption>
-          </figure>
-        </div>
+        <figure class="capture">
+          <div class="filmstrip">
+            <img src="assets/capture-0.webp" alt="A view down the kitchen aisle" loading="lazy" width="416" height="740">
+            <img src="assets/capture-12.webp" alt="A view of the stove and counter" loading="lazy" width="416" height="740">
+            <img src="assets/capture-24.webp" alt="Another view of the counter from farther along the aisle" loading="lazy" width="416" height="740">
+          </div>
+          <figcaption>Overlapping frames from the phone video used to reconstruct Andy’s Kitchen.</figcaption>
+        </figure>
         <div class="method-grid">
-          <article><p class="label">Capture</p><h3>Choose useful views</h3><p>Room Explorer accepts a video or 12–500 overlapping photos. For video, FFmpeg extracts frames and we favor sharp images. Walking sideways gives the camera different views of the same surfaces.</p></article>
-          <article><p class="label">Align</p><h3>Recover camera positions</h3><p>COLMAP finds matching details, such as cabinet corners, across images. It estimates camera poses and triangulates a sparse 3D point cloud. We correct lens distortion and orient the reconstruction for the viewer.</p><a class="text-link" href="https://colmap.github.io/tutorial.html">COLMAP documentation</a></article>
-          <article><p class="label">Train</p><h3>Fit the splats</h3><p>Brush fits soft 3D ellipsoids called Gaussians to the aligned images. Their size, orientation, color and opacity change during training so rendered views resemble the original frames. We also provide a CUDA training path in Colab.</p><a class="text-link" href="https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/">Gaussian splatting paper</a></article>
-          <article><p class="label">Explore</p><h3>Render a new viewpoint</h3><p>SuperSplat draws the saved splats in the browser. When you move sideways, close objects shift more than distant walls. Try the two reconstructed views above to see this effect, called parallax.</p><a class="text-link" href="https://developer.playcanvas.com/user-manual/supersplat/viewer/">SuperSplat Viewer</a></article>
+          <article><h3>Capture</h3><p>FFmpeg samples sharp frames. Sideways movement records the same surfaces from several angles.</p></article>
+          <article><h3>Align</h3><p>COLMAP matches visual features across frames to estimate the camera poses and sparse 3D geometry.</p></article>
+          <article><h3>Reconstruct</h3><p>Brush or the Colab training pipeline fits 3D Gaussian splats to reproduce the aligned views.</p></article>
+          <article><h3>Render</h3><p>SuperSplat draws new views in the browser. Nearby objects shift faster than distant walls as you move sideways.</p></article>
         </div>
       </div>
     </section>
@@ -84,19 +70,17 @@
     <section id="interaction" class="section">
       <div class="shell">
         <div class="section-head">
-          <div><p class="label">Recorded demo</p><h2>Explore the kitchen</h2></div>
-          <div class="demo-intro">
-            <p>Watch the pot and computer move in Andy’s Kitchen. In the hallway, you can move the water bottle.
-          </div>
+          <h2>Moving objects</h2>
+          <p>The recorded walkthrough follows the pot on the stove and the computer on the table in Andy’s Kitchen.</p>
         </div>
         <div class="interaction-grid">
           <figure class="feature-view">
-            <video id="demo-video" width="1440" height="932" controls playsinline preload="metadata" poster="assets/demo-poster.webp" aria-label="Room Explorer kitchen walkthrough and object interaction demo">
+            <video id="demo-video" width="1440" height="932" controls playsinline preload="metadata" poster="assets/demo-poster.webp" aria-label="Recorded kitchen walkthrough and object movement">
               <source src="assets/room-explorer-demo.mp4" type="video/mp4">
-              <p><a href="assets/room-explorer-demo.mp4">Open the Room Explorer demo video</a></p>
+              <p><a href="assets/room-explorer-demo.mp4">Open the recorded walkthrough</a></p>
             </video>
             <figcaption class="view-strip">
-              <span>Room Explorer screen recording</span>
+              <span>Recorded walkthrough</span>
               <div class="switch chapters" role="group" aria-label="Demo chapters">
                 <button type="button" data-time="2">Pot</button>
                 <button type="button" data-time="20">Computer</button>
@@ -104,47 +88,10 @@
             </figcaption>
           </figure>
           <div class="object-details">
-            <article><h3>Separate the object</h3><p>Each movable object uses its own 3D splats. For example, we outlined the pot in a rendered view and used depth and height to select its splats. Moving the selected splats carries the original color and shape with the pot.</p></article>
-            <article><h3>Reveal the surface underneath</h3><p>Some areas were hidden throughout filming. We fit a plane to the visible surface around the object, add thin splats where coverage is missing, and color them from nearby surface samples. Fading the patch edges helps it blend with the surrounding scan.</p></article>
-            <article><h3>Move it with your hand</h3><p>MediaPipe tracks hand landmarks. The app matches the pointer to a nearby object, grabs it when the user makes a fist, and updates its 3D position as the hand moves. On release, the object keeps its new horizontal position at its original height.</p></article>
+            <article><h3>Separate the object</h3><p>Each movable item has its own splats. We use object masks and depth checks to separate those splats from the room.</p></article>
+            <article><h3>Fill the surface underneath</h3><p>Moving an object can expose a gap in a counter or floor. We fit a plane to the visible surface and fill the gap with nearby colors.</p></article>
+            <article><h3>Pick it up</h3><p>MediaPipe tracks your hand. Center an object and make a fist to pick it up, then open your palm to place it. You can also drag the object’s marker with a mouse.</p></article>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="prior-work" class="section section-green">
-      <div class="shell control-grid">
-        <div>
-          <p class="label">Prior work</p>
-          <h2>How rooms became explorable</h2>
-          <p>Virtual tours such as Matterport connect capture positions to give visitors a path through a space. Novel-view synthesis goes further by computing how the scene should look from a virtual camera placed between the original views.</p>
-          <p>Room Explorer uses 3D Gaussian Splatting. Once the room is reconstructed, we separate selected objects into their own groups of splats so visitors can move them while exploring.</p>
-          <a class="text-link" href="https://support.matterport.com/s/article/How-to-Determine-the-Scan-Path?language=en_US">Matterport’s guide to scan paths</a>
-        </div>
-        <dl class="controls">
-          <div><dt>NeRF · 2020</dt><dd>From images with known camera positions and orientations, a neural network learns how much material is at each point and what color it appears from different directions. To draw a new view, it samples along rays from the virtual camera and blends the results into pixels. <a class="text-link" href="https://www.matthewtancik.com/nerf">Original NeRF paper</a></dd></div>
-          <div><dt>Instant-NGP · 2022</dt><dd>A compact grid-based encoding helps the network learn scene details faster and makes training and rendering more efficient. <a class="text-link" href="https://nvlabs.github.io/instant-ngp/">Instant-NGP paper</a></dd></div>
-          <div><dt>3D Gaussian Splatting · 2023</dt><dd>The scene is stored as a collection of soft, colored 3D ellipsoids. The renderer projects and blends these splats on screen, so the view can update as you walk. <a class="text-link" href="https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/">Gaussian splatting paper</a></dd></div>
-        </dl>
-      </div>
-    </section>
-
-    <section id="stitching" class="section">
-      <div class="shell">
-        <div class="section-head">
-          <div><p class="label">Capture experiment</p><h2>Two recordings, one continuous room</h2></div>
-          <p>We added a living-room clip to the kitchen capture. The two clips used distinct frames, and we let Room Explorer align them and train a single scene.</p>
-        </div>
-        <figure class="feature-view">
-          <img src="assets/combined-room.webp" width="1056" height="600" alt="Two views of the combined scene, with the kitchen on the left and the living room on the right." loading="lazy">
-          <figcaption class="view-strip">
-            <span>Kitchen and living-room views from the combined reconstruction.</span>
-            <a href="play/?room=kitchen-living-room">Explore the combined room</a>
-          </figcaption>
-        </figure>
-        <div class="findings stitching-findings">
-          <article><h3>What the automatic stitch means</h3><p>Room Explorer pools the frames so COLMAP can look for matching details across both clips. A chain of matches lets it estimate camera positions for both recordings in the same 3D coordinate system. The resulting reconstruction lets you walk from the kitchen into the living room.</p></article>
-          <article><h3>What the captures still need</h3><p>Frames from each clip can show the same doorway, wall, or nearby object. That shared visual coverage can link the recordings. The saved reconstruction shows the rooms joined, and the exact features that connected the clips are unknown for this run.</p></article>
         </div>
       </div>
     </section>
@@ -152,75 +99,67 @@
     <section id="results" class="section section-light">
       <div class="shell">
         <div class="section-head">
-          <div><p class="label">Results and evaluation</p><h2>What held up in testing</h2></div>
-          <p>Our result is a working walkthrough with qualitative checks on movement, picking up objects, and recovering from tracking loss.</p>
+          <h2>Results</h2>
+          <p>Seven saved rooms are available in the player. We checked navigation, object movement, and recovery after hand tracking drops out.</p>
         </div>
+        <section id="stitching" aria-labelledby="stitching-title">
+          <h3 id="stitching-title">Two recordings, one room</h3>
+          <p class="result-copy">COLMAP aligned the kitchen and living-room clips in a shared coordinate system. The resulting scene lets you walk between both spaces. Matching details in overlapping views are what make such an alignment possible.</p>
+          <figure class="feature-view">
+            <img src="assets/combined-room.webp" width="1056" height="600" alt="The connected reconstruction shown from the kitchen and the living room" loading="lazy">
+            <figcaption class="view-strip">
+              <span>Kitchen and living-room views from the same reconstruction</span>
+              <a href="play/?room=kitchen-living-room">Open the combined room</a>
+            </figcaption>
+          </figure>
+        </section>
         <div class="findings">
-          <article><h3>Where the first attempts broke</h3><p>Sparse views left soft edges and gaps, especially when looking at a surface from an angle the original video missed. When an object moved, it could expose a hole or leave stray splats behind. We added depth checks and surface filling, and later supported rebuilding a room with extra clips of weak spots.</p></article>
-          <article><h3>What affects gesture input</h3><p>Bright light and partial occlusion can make hand landmarks drop out. We used the camera preview and session logs to investigate when a gesture was missed or triggered unexpectedly.</p></article>
-          <article><h3>Current limits</h3><p>Walls and counters render with depth, and this walkthrough has no collision geometry. It can also blur from poorly captured angles. Surface filling approximates the color and shape beneath objects, including any grain the camera never saw.</p></article>
-          <article><h3>The next experiment</h3><p>Record held-out reference views on marked floor positions and compare them with renders from the same viewpoints. Then ask first-time users to walk to an item, pick it up, and place it. Measure task completion, false activations, and tracking dropouts using session logs.</p></article>
+          <article><h3>Reconstruction limits</h3><p>Sparse coverage blurs surfaces outside the captured viewpoints, and patches only approximate hidden areas. The viewer has no collision geometry.</p></article>
+          <article><h3>Interaction limits</h3><p>Lighting and occlusion can interrupt hand tracking. We used the camera preview and session logs to inspect dropouts. The walkthrough and gesture checks were qualitative.</p></article>
         </div>
-        <p class="evidence">Our walkthrough, tracking, and reconstruction checks were qualitative. The user study and held-out image comparison are proposed follow-up experiments.</p>
-        <details class="reproduce">
-          <summary>Data and how to reproduce the walkthrough</summary>
-          <p>Andy’s bundled scene comes from the team’s <code>IMG_3049</code> capture. The repository also includes Arissa’s kitchen reconstruction and Jimmy’s segmented room. The scenes store splats in PLY files, camera settings in JSON, and the object manifest alongside each segmented room.</p>
-          <p>Download the bundled rooms with <code>git lfs pull --include="examples/**"</code> and follow the repository’s setup instructions. The saved rooms open directly in the browser viewer. New reconstruction runs need camera alignment and splat training. The repository provides a local Brush workflow and an optional NVIDIA GPU workflow through Colab for training and SAM 3 segmentation.</p>
-        </details>
 
         <section id="findings" class="research" aria-labelledby="views-title">
           <div class="section-head">
-            <div><p class="label">Research finding</p><h2 id="views-title">When more views hurt</h2></div>
-            <p>We tested whether adding depth views helped our code decide whether a location was empty space. With the original voting rule, adding views increased disagreement with reference depth near object boundaries.</p>
+            <h2 id="views-title">When more views hurt</h2>
+            <p>In a separate RGB-D experiment, we tested whether additional depth views helped identify empty space near object boundaries.</p>
           </div>
           <div class="result-stat">
             <strong>7.03% to 12.76%</strong>
-            <p>Boundary disagreement across five RGB-D captures increased as we went from two views to four. The rule still required two votes to call a location empty.</p>
+            <p>Boundary disagreement with reference depth rose across five captures when we added views from two to four and kept the two-vote rule.</p>
           </div>
           <figure class="research-chart">
-            <img src="assets/slide-image-8.webp" width="1410" height="504" alt="The original rule disagrees more often with reference depth as views increase. The 3 by 3 neighborhood veto keeps disagreement flatter on the TUM recordings." loading="lazy">
-            <figcaption>From the final presentation. The left plot compares veto rules on three TUM recordings. The right plot shows how the threshold affects the trade-off between detection and disagreement.</figcaption>
+            <img src="assets/slide-image-8.webp" width="1410" height="504" alt="Plots of boundary disagreement under different voting rules and thresholds" loading="lazy">
+            <figcaption>Allowing nearby depth readings to veto an empty-space decision kept disagreement roughly flat through six views on three TUM recordings. Other captures and reference choices yielded mixed results.</figcaption>
           </figure>
-          <div class="findings">
-            <article><h3>Why extra views made it worse</h3><p>At an edge, one pixel may see the object while its neighbor sees behind it. Our original smoothness check discarded some depth readings that could have vetoed an empty-space decision. Each extra view gave the rule another chance to collect one of its two required votes.</p></article>
-            <article><h3>What we changed</h3><p>We let any valid depth reading in a nearby 3 × 3 pixel window veto the decision. On three TUM recordings, disagreement remained roughly level through six views under this rule. Other captures and reference choices produced mixed results.</p></article>
-          </div>
-          <details class="reproduce">
-            <summary>See the boundary and interior comparison</summary>
-            <figure class="research-chart">
-              <img src="assets/slide-image-7.webp" width="1392" height="438" alt="New empty-space calls are more common at object boundaries than in smooth interior areas across five captures." loading="lazy">
-              <figcaption>The slide compares newly added and cancelled empty-space calls. It also shows how the result varies across the possible two-view pairs.</figcaption>
-            </figure>
-          </details>
-          <p class="evidence">Prior work already studies view selection and visibility-based fusion. Our result isolates how this fixed-vote rule can make worse decisions at depth boundaries as more views are added. <a href="assets/when-more-views-hurt.pdf">Read the team’s research draft</a>.</p>
+          <p class="research-link"><a href="assets/when-more-views-hurt.pdf">Read the research draft</a></p>
         </section>
       </div>
     </section>
 
     <section id="credits" class="section">
       <div class="shell credits-grid">
-        <div><p class="label">Project contribution</p><h2>What we built</h2><p>We combined video reconstruction, object editing, and gesture input into a single walkthrough. Our work includes capture and rebuild tools, point-and-grab interaction, and surface patches that fill the gaps left by moved objects.</p>
-        <a class="button secondary" href="https://github.com/arissazheng/projection">Explore the repository</a></div>
-        <ul class="references">
-          <li><a href="https://colmap.github.io/tutorial.html">COLMAP</a><span>Camera alignment and sparse geometry</span></li>
-          <li><a href="https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/">Kerbl et al. · 3D Gaussian Splatting</a><span>Real-time novel-view rendering</span></li>
-          <li><a href="https://github.com/ArthurBrussee/brush">Brush</a><span>Gaussian splat training</span></li>
-          <li><a href="https://developer.playcanvas.com/user-manual/supersplat/viewer/">PlayCanvas · SuperSplat</a><span>Browser rendering and camera controls</span></li>
-          <li><a href="https://ai.meta.com/research/publications/sam-3-segment-anything-with-concepts/">Meta · SAM 3</a><span>2D masks for automated segmentation. We assign 3D splats using depth-checked votes across those masks.</span></li>
-          <li><a href="https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker">Google · MediaPipe</a><span>Hand landmarks for the browser gesture controls</span></li>
+        <div>
+          <h2>Reproduce the project</h2>
+          <p>The repository includes the saved rooms, local setup, and Colab training notebooks.</p>
+          <a class="text-link" href="https://github.com/arissazheng/projection#readme">Setup and reproduction instructions</a>
+        </div>
+        <ul class="references" aria-label="Tools and references">
+          <li><a href="https://colmap.github.io/tutorial.html">COLMAP</a><span>Camera alignment</span></li>
+          <li><a href="https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/">3D Gaussian Splatting</a><span>Scene representation</span></li>
+          <li><a href="https://github.com/ArthurBrussee/brush">Brush</a><span>Splat training</span></li>
+          <li><a href="https://developer.playcanvas.com/user-manual/supersplat/viewer/">SuperSplat</a><span>Browser rendering</span></li>
+          <li><a href="https://ai.meta.com/research/publications/sam-3-segment-anything-with-concepts/">SAM 3</a><span>Object masks in the automated segmentation pipeline</span></li>
+          <li><a href="https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker">MediaPipe</a><span>Hand tracking</span></li>
         </ul>
       </div>
     </section>
-
-    <section id="future" class="section section-green">
-      <div class="shell">
-        <div class="section-head future-head">
-          <div><p class="label">Future applications</p><h2>A room-sized projection</h2></div>
-          <p>A classroom or exhibit could project the walkthrough onto a wall and let visitors explore it with their hands. We prototyped a rear-facing camera setup. A next step would be to test how reliably it can track people at different distances and under different projector lighting.</p>
-        </div>
-      </div>
-    </section>
   </main>
-  <footer><div class="shell"><a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Room Explorer</a><span>CS 180 · Project report</span><a href="#top">Back to top</a></div></footer>
+  <footer>
+    <div class="shell">
+      <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Room Explorer</a>
+      <span>CS 180 · Project report</span>
+      <a href="#top">Back to top</a>
+    </div>
+  </footer>
 </body>
 </html>
