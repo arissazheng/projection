@@ -33,6 +33,7 @@ BUNDLED_ROOMS = {
     'kitchen-interactive': ('andys_kitchen_interactive', "Andy's Kitchen"),
     'arissa-kitchen-6-interactive': ('arissa_kitchen_6_interactive', "Arissa's Kitchen"),
     'db0e02db-3c9c-44a5-b748-97b58b11f1eb': ('andys_kitchen_living_room', "Andy's Kitchen + Living Room"),
+    'hallway-clear': ('hallway_clear', 'Hallway'),
 }
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
