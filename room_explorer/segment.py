@@ -416,6 +416,22 @@ def support_level(means, flat, pts, reach=0.3):
     return float(np.percentile(means[idx, 1], 10)) if len(idx) >= 20 else None
 
 
+def touching(means, seeds, cand, step=0.015, budget=None):
+    """The candidates (indices) reachable from the seed splats in hops of at most `step`."""
+    from scipy.spatial import cKDTree
+    if not len(cand):
+        return cand
+    tree = cKDTree(means[cand])
+    seen = np.zeros(len(cand), bool)
+    frontier = seeds
+    while len(frontier) and (budget is None or seen.sum() < budget):
+        hits = np.unique(np.array([j for near in tree.query_ball_point(means[frontier], step) for j in near], dtype=int))
+        hits = hits[~seen[hits]]
+        seen[hits] = True
+        frontier = cand[hits]
+    return cand[seen]
+
+
 def fill_columns(means, labels, flat, strict, n, min_splats, base_gap=0.004, claimed=None, names=None,
                  votes=None, chance=None, reject_fraction=0.2):
     """Give each object the unlabeled splats under it inside its own floor-plan footprint,
@@ -455,8 +471,58 @@ def fill_columns(means, labels, flat, strict, n, min_splats, base_gap=0.004, cla
     return labels, filled
 
 
+def claim_voted(means, labels, n, strict, votes, chance, names=None, min_votes=4, share=0.6, step=0.015):
+    """Give each object the unlabeled splats inside its own floor-plan outline and height,
+    touching it, that its own views clearly put in its mask (in at least `share` of the views that see them), unless they lie firmly on a
+    wall or counter plane. Growth skips splats near any plane, so a kettle or a bottle
+    standing against the backsplash otherwise keeps only the half away from it."""
+    labels = labels.copy()
+    claimed = {}
+    for o in range(n):
+        own = np.nonzero(labels == o)[0]
+        if not len(own):
+            continue
+        pts = means[own]
+        top, bottom = np.percentile(pts[:, 1], [2, 98])
+        # Any detection of the same name counts: a long track that was dissolved as a chain
+        # often holds the half of an appliance its own detection missed.
+        cols = [c for c in range(len(names)) if names[c] == names[o]] if names is not None else [o]
+        v, c = votes[:, cols], chance[:, cols]
+        inside = ((v >= min_votes) & (v >= share * c)).any(1)
+        cand = np.nonzero((labels < 0) & ~strict & inside
+                          & (means[:, 1] >= top - 0.01) & (means[:, 1] <= bottom + 0.01)
+                          & np.all(np.abs(means[:, [0, 2]] - pts[:, [0, 2]].mean(0)) < 0.5, 1))[0]
+        cand = cand[in_footprint(means[cand], footprint(pts))]  # its own outline only: a detection
+        # that wandered onto the next appliance in some views must not pull that one in
+        took = touching(means, own, cand, step)
+        labels[took] = o
+        claimed[o] = len(took)
+    return labels, claimed
+
+
+def drop_unseen(labels, part_names, names, votes, chance, min_chance=4, share=0.15):
+    """Send back to the room the splats of each object that no detection of its name put in
+    its mask: visible to it at least `min_chance` times and inside under `share` of them, for
+    every column with that name. Filling and growth can drag counter texture along with a
+    knife or bottle; its own views saw that texture outside it."""
+    labels = labels.copy()
+    dropped = {}
+    for o, name in enumerate(part_names):
+        own = np.nonzero(labels == o)[0]
+        cols = [c for c in range(len(names)) if names[c] == name]
+        if not len(own) or not cols:
+            continue
+        v, c = votes[own][:, cols].astype(np.float32), chance[own][:, cols].astype(np.float32)
+        seen = (c >= min_chance) & (v >= share * c)
+        looked = (c >= min_chance).any(1)
+        out = own[looked & ~seen.any(1)]
+        labels[out] = -1
+        dropped[o] = len(out)
+    return labels, dropped
+
+
 def fill_flat_holes(means, colors, labels, n, votes=None, chance=None, max_height=0.08, cell=0.01,
-                    band=0.01, ring=0.05, min_outline=400, min_holes=0.3, reach=0.3, step=0.015,
+                    band=0.03, ring=0.05, min_outline=400, min_holes=0.3, reach=0.3, step=0.015,
                     spread=1.0, edge=3, close=6, voted=0.5):
     """Fill the holes in thin flat objects (mats, rugs).
 
@@ -534,17 +600,9 @@ def fill_flat_holes(means, colors, labels, n, votes=None, chance=None, max_heigh
         cand = np.nonzero(box)[0]
         cand = cand[like(cand)]
         if len(cand):
-            tree = cKDTree(means[cand])
-            seen = np.zeros(len(cand), bool)
-            frontier = np.nonzero(labels == o)[0]
-            budget = int(spread * own.sum())
-            while len(frontier) and seen.sum() < budget:
-                hits = np.unique(np.array([j for near in tree.query_ball_point(means[frontier], step) for j in near], dtype=int))
-                hits = hits[~seen[hits]]
-                seen[hits] = True
-                frontier = cand[hits]
-            labels[cand[seen]] = o
-            take = np.concatenate([take, cand[seen]])
+            spread_to = touching(means, np.nonzero(labels == o)[0], cand, step, int(spread * own.sum()))
+            labels[spread_to] = o
+            take = np.concatenate([take, spread_to])
         filled[o] = len(take)
     return labels, filled
 
@@ -603,13 +661,14 @@ def grow(means, scales, labels, votes, chance, min_splats, flat=None, radius=0.0
     return labels, added
 
 
-def split_parts(means, labels, n, gap=0.02, min_part=300, part_share=0.25, attach=0.05):
+def split_parts(means, labels, n, gap=0.02, min_part=300, part_share=0.25, attach=0.05, under=0.1):
     """Split objects whose splats form separate clusters, and drop detached crumbs.
 
     One SAM 3 track sometimes covers two neighbours (a bottle and the paper towel roll
     beside it). Clusters more than `gap` apart with at least max(min_part, part_share of
     the object) splats become objects of their own. Smaller clusters join the nearest big
-    one if within `attach`, otherwise they return to the room rather than fly along.
+    one if within `attach`, or if they lie right under it inside its outline (within
+    `under`); otherwise they return to the room rather than fly along.
     Returns (labels, parent) where parent[i] is the input object of output object i.
     """
     from scipy.sparse.csgraph import connected_components
@@ -634,6 +693,17 @@ def split_parts(means, labels, n, gap=0.02, min_part=300, part_share=0.25, attac
             nearest = min(dist, key=dist.get)
             if dist[nearest] < attach:
                 owner[comp == c] = nearest
+                continue
+            # A piece right under a big one, inside its outline, is the rest of it (a bin's
+            # lower half below a band that was taken for a flat surface).
+            piece = means[idx[comp == c]]
+            for b in big:
+                body = means[idx[comp == b]]
+                below = np.median(piece[:, 1]) > np.percentile(body[:, 1], 90)
+                close = piece[:, 1].min() - np.percentile(body[:, 1], 98) < under
+                if below and close and in_footprint(piece, footprint(body)).mean() > 0.5:
+                    owner[comp == c] = b
+                    break
         for c in big:
             out[idx[owner == c]] = len(parent)
             parent.append(o)
@@ -905,6 +975,8 @@ def main():
             if not sum(more.values()):
                 break
         labels, added = grow(means, scales, labels, votes, chance, args.min_splats, flat=flat)
+        labels, voted = claim_voted(means, labels, len(roots), strict, votes, chance, names)
+        added = {g: added.get(g, 0) + voted.get(g, 0) for g in set(added) | set(voted)}
         added = {g: added.get(g, 0) + filled.get(g, 0) for g in set(added) | set(filled)}
         log(f'Grew objects in {time.time() - t2:.0f} s ({flat.mean():.0%} of splats on flat room surfaces): '
             + ', '.join(f'{g}: +{n}' for g, n in sorted(added.items())))
@@ -917,6 +989,9 @@ def main():
         _, first_names = name_parts(labels, parent, votes, chance, names)
         labels, parent = merge_stacked(means, labels, parent, first_names)
         columns, part_names = name_parts(labels, parent, votes, chance, names)
+        labels, unseen = drop_unseen(labels, part_names, names, votes, chance)
+        if any(unseen.values()):
+            log('Returned splats no view put in their object: ' + ', '.join(f'{part_names[g]}: -{n}' for g, n in sorted(unseen.items()) if n))
         labels, patched = fill_flat_holes(means, colors, labels, len(parent), votes, chance)
         if patched:
             log('Filled the holes in flat objects: ' + ', '.join(f'{part_names[g]}: +{n}' for g, n in sorted(patched.items())))
