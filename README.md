@@ -2,6 +2,12 @@
 
 Room Explorer is a CS 180 project for making 3D walkthroughs from video or overlapping photos. The browser app opens saved rooms with camera navigation and movable objects.
 
+## GitHub Pages
+
+Choose **GitHub Actions** under **Settings → Pages → Build and deployment → Source**. The **Deploy Room Explorer to GitHub Pages** workflow runs on pushes to `main` and can also run from the **Actions** tab.
+
+The project report is the homepage and links to the playable rooms. The hosted viewer includes keyboard and camera controls and movable objects where available. Use the local server to upload captures, rebuild rooms, or record sessions. [Open the project site](https://arissazheng.github.io/projection/)
+
 ## Run locally
 
 On Apple Silicon macOS, install `uv`. From the repository root, run setup once and start the server. If you have the previous version running, stop it before running setup so it can move your saved rooms.
@@ -41,7 +47,7 @@ After cloning or pulling the repo, use Git LFS to download the shared room asset
 git lfs pull --include="examples/andys_kitchen_interactive/**,examples/arissa_kitchen_6_interactive/**,examples/andys_kitchen_living_room/**"
 ```
 
-The shared rooms are **Andy's Kitchen**, **Arissa's Kitchen** (37 movable objects, trained on Colab from five captures), and **Andy's Kitchen + Living Room** (one walkthrough built from both captures). Rooms you build or import locally also appear in the picker. You can add more saved rooms from `examples/` to `BUNDLED_ROOMS` in `room_explorer/server.py`.
+The shared rooms are **Andy's Kitchen**, **Arissa's Kitchen** (37 movable objects, trained on Colab from five captures), and **Andy's Kitchen + Living Room** (one walkthrough built from both captures). Rooms you build or import locally also appear in the picker. You can add more saved rooms from `examples/` to `BUNDLED_ROOMS` in `room_explorer/bundled_rooms.py`.
 
 Every movable object has a dot on it; hover a dot to see the object's name.
 
@@ -52,7 +58,7 @@ Reopening the room restores the original object positions.
 
 Each room opens from its saved splats and camera settings.
 
-To share a room with the team, copy its folder (`scene.ply`, `settings.json`, `objects/`) into `examples/<name>/`, add a line for it to `BUNDLED_ROOMS` in `room_explorer/server.py`, and commit. `.gitattributes` keeps `scene*.ply` in Git LFS; add a pattern for the new room's `objects/*.ply` as well.
+To share a room with the team, copy its folder (`scene.ply`, `settings.json`, `objects/`) into `examples/<name>/`, add a line for it to `BUNDLED_ROOMS` in `room_explorer/bundled_rooms.py`, and commit. `.gitattributes` keeps `scene*.ply` in Git LFS; add a pattern for the new room's `objects/*.ply` as well.
 
 ### Train and segment a new capture
 
