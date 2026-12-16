@@ -14,6 +14,7 @@ from uuid import UUID, uuid4
 
 from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
 
+from .bundled_rooms import BUNDLED_ROOMS, ROOM_PREVIEW, is_ply, object_scene_available
 from .reconstruction import (DEFAULT_STEPS, REPO, TOOLS, VIDEO_EXTENSIONS, WORKSPACE, input_kind, reconstruct,
                              reconstruct_with_clips, save_frames)
 from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_FILLED, write_viewer_settings
@@ -28,27 +29,8 @@ VIEWER = REPO / 'web'
 SUPERSPLAT = TOOLS / 'supersplat' / 'package' / 'public'
 MEDIAPIPE = TOOLS / 'mediapipe'
 EXAMPLES = REPO / 'examples'
-ROOM_PREVIEW = 'preview.webp'
-BUNDLED_ROOMS = {
-    'kitchen-interactive': ('andys_kitchen_interactive', "Andy's Kitchen"),
-    'arissa-kitchen-6-interactive': ('arissa_kitchen_6_interactive', "Arissa's Kitchen"),
-    'db0e02db-3c9c-44a5-b748-97b58b11f1eb': ('andys_kitchen_living_room', "Andy's Kitchen + Living Room"),
-}
 LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
-
-
-def is_ply(path: Path) -> bool:
-    try:
-        with path.open('rb') as model:
-            return model.readline(5).strip() == b'ply'
-    except FileNotFoundError:
-        return False
-
-
-def object_scene_available(scene: Path) -> bool:
-    objects = scene / 'objects'
-    return (objects / 'objects.json').is_file() and is_ply(objects / OBJECT_BACKGROUND)
 
 
 def bundled_result(scene_id: str) -> Path | None:

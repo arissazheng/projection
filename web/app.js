@@ -7,6 +7,8 @@ const DEFAULT_MODE = 'gestures';
 const ROOM_ORDER = ["Andy's Kitchen", "Arissa's Kitchen"];
 const SENSITIVITY_KEY = 'room-explorer.palmSensitivity';
 const MODE_KEY = 'room-explorer.mode';
+const appRoot = new URL('../', import.meta.url);
+const isStatic = document.querySelector('base[data-static]') !== null;
 
 const landing = document.querySelector('#landing');
 const landingStatus = document.querySelector('#landing-status');
@@ -27,6 +29,7 @@ const keyboardGuide = document.querySelector('#keyboard-guide');
 const dotGuide = document.querySelector('#dot-guide');
 const fullscreenButton = document.querySelector('#fullscreen-button');
 const recordButton = document.querySelector('#record-button');
+const importButton = document.querySelector('#import-button');
 const fullscreenLabel = document.querySelector('#fullscreen-label');
 const cameraInset = document.querySelector('#camera-inset');
 const gestureVideo = document.querySelector('#gesture-video');
@@ -53,6 +56,11 @@ const sourceInput = document.querySelector('#source');
 const titleInput = document.querySelector('#title');
 const CAPTURE_TYPES = filesInput.accept;
 const VIDEO_TYPES = '.mov,.mp4,.m4v,.avi,.mkv,.webm';
+
+if (isStatic) {
+  importButton.hidden = true;
+  recordButton.hidden = true;
+}
 
 let rooms = [];
 let roomsLoaded = false;
@@ -187,7 +195,7 @@ async function mountScene(scene, signal) {
   }
 
   try {
-    const { createViewer } = await import('/splat-viewer/index.js');
+    const { createViewer } = await import(new URL('splat-viewer/index.js', appRoot).href);
     if (signal.aborted) return;
     const model = scene.objects ? 'objects/scene_without_objects.ply' : 'scene.ply';
     const handle = await createViewer({
@@ -278,20 +286,20 @@ function selectRoom(room) {
 
 function applyRoute() {
   const url = new URL(location.href);
-  const path = url.pathname.replace(/\/$/, '');
-  if (path && !roomsLoaded) {
+  const route = isStatic ? url.searchParams.get('room') : url.pathname.replace(/\/$/, '');
+  if (route && !roomsLoaded) {
     landing.hidden = true;
     stage.hidden = false;
     return;
   }
-  const room = rooms.find(({ url }) => url === path);
+  const room = rooms.find(room => (isStatic ? room.id : room.url) === route);
   if (!room) {
     const returning = Boolean(sceneSession);
     if (returning) closeViewer();
     landing.hidden = false;
     stage.hidden = true;
     document.title = 'Room Explorer';
-    if (path) history.replaceState(null, '', '/');
+    if (route) history.replaceState(null, '', appRoot);
     if (returning) {
       if (document.fullscreenElement) document.exitFullscreen().catch(console.error);
       enterButton.focus({ preventScroll: true });
@@ -319,7 +327,8 @@ function applyRoute() {
 
 function roomUrl(room, mode, url = new URL(location.href)) {
   const target = new URL(url);
-  target.pathname = room.url;
+  if (isStatic) target.searchParams.set('room', room.id);
+  else target.pathname = room.url;
   if (mode === DEFAULT_MODE) target.searchParams.delete('view');
   else target.searchParams.set('view', mode);
   return target;
@@ -398,9 +407,15 @@ async function refreshScenes() {
   clearTimeout(refreshTimer);
   let retry = true;
   try {
-    const response = await fetch('/api/scenes', { cache: 'no-store' });
+    const response = await fetch(new URL(isStatic ? 'rooms.json' : 'api/scenes', appRoot), { cache: 'no-store' });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const scenes = await response.json();
+    if (isStatic) {
+      for (const scene of scenes) {
+        scene.url = new URL(scene.url, appRoot).pathname;
+        if (scene.preview) scene.preview = new URL(scene.preview, appRoot).pathname;
+      }
+    }
     if (version === refreshVersion) retry = renderScenes(scenes);
   } catch {
     if (version === refreshVersion && !currentRoom) {
@@ -420,7 +435,7 @@ roomList.addEventListener('click', (event) => {
 
 enterButton.addEventListener('click', () => {
   if (!selectedRoom) return;
-  history.pushState({ fromHome: true }, '', roomUrl(selectedRoom, lastEntryMode, new URL('/', location.origin)));
+  history.pushState({ fromHome: true }, '', roomUrl(selectedRoom, lastEntryMode, appRoot));
   applyRoute();
 });
 
@@ -451,7 +466,7 @@ document.querySelector('#home-button').addEventListener('click', () => {
   if (history.state?.fromHome) {
     history.back();
   } else {
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', appRoot);
     applyRoute();
   }
 });
@@ -479,7 +494,7 @@ function updateImportMode() {
 
 addTo.addEventListener('change', updateImportMode);
 
-document.querySelector('#import-button').addEventListener('click', () => {
+importButton.addEventListener('click', () => {
   const targets = [...clipTargets().values()];
   addTo.replaceChildren(new Option('A new room', ''),
     ...targets.map(({ id, title }) => new Option(`Add clips to ${title}`, id)));

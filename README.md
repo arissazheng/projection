@@ -2,6 +2,12 @@
 
 Room Explorer is a CS 180 project for making 3D walkthroughs from video or overlapping photos. The browser app opens saved rooms with camera navigation and movable objects.
 
+## GitHub Pages
+
+Choose **GitHub Actions** under **Settings → Pages → Build and deployment → Source**. The **Deploy Room Explorer to GitHub Pages** workflow runs on pushes to `main` and can also run from the **Actions** tab.
+
+The hosted viewer includes the shared rooms, keyboard and camera controls, and movable objects where available. Use the local server to upload captures, rebuild rooms, or record sessions.
+
 ## Run locally
 
 On Apple Silicon macOS, install `uv`. From the repository root, run setup once and start the server. If you have the previous version running, stop it before running setup so it can move your saved rooms.
