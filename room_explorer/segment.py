@@ -516,6 +516,136 @@ def claim_voted(means, labels, n, strict, votes, chance, names=None, min_votes=4
     return labels, claimed
 
 
+def same_name_columns(o, part_names, columns, names):
+    """An object's own detections plus every other detection of its name."""
+    cols = set(columns[o])
+    if names is not None:
+        cols |= {c for c in range(len(names)) if names[c] == part_names[o]}
+    return sorted(cols)
+
+
+def solidify_floor_objects(means, opacity, labels, part_names, floor, kinds=('mat', 'rug', 'carpet'), least=0.8):
+    """Make the splats of mats and rugs lying on the floor at least `least` opaque.
+
+    Training could leave a mat half see-through, the floor under it filling in the look;
+    moved, it shows the floor of wherever it lands through its holes. `opacity` holds
+    logits and is changed in place. Returns {object: splats raised}."""
+    if floor is None:
+        return {}
+    raised = {}
+    logit = np.log(least / (1 - least))
+    for o, name in enumerate(part_names):
+        idx = np.nonzero(labels == o)[0]
+        if len(idx) < 50 or not any(k in name.split() for k in kinds):
+            continue
+        if abs(np.percentile(means[idx, 1], 98) - floor) < 0.08:
+            low = idx[opacity[idx] < logit]
+            opacity[low] = logit
+            raised[o] = len(low)
+    return raised
+
+
+def trim_tail(means, labels, n, spread=4.0, margin=0.02):
+    """Send back to the room the far tail of an object: splats farther from its middle (in
+    plan) than `spread` times its median distance plus `margin`. A streak of counter
+    trailing off an oil bottle reaches ten times its width; a knife, long as it is, stays
+    within about twice its median."""
+    labels = labels.copy()
+    trimmed = {}
+    for o in range(n):
+        idx = np.nonzero(labels == o)[0]
+        if len(idx) < 50:
+            continue
+        xz = means[idx][:, [0, 2]]
+        r = np.linalg.norm(xz - np.median(xz, 0), axis=1)
+        off = idx[r > spread * np.median(r) + margin]
+        labels[off] = -1
+        trimmed[o] = len(off)
+    return labels, trimmed
+
+
+def closed_footprint(points, cell=0.01, close=5):
+    """footprint() with its holes and gaps up to `close` cells filled."""
+    from scipy import ndimage
+    ix = np.floor(points[:, 0] / cell).astype(np.int64)
+    iz = np.floor(points[:, 2] / cell).astype(np.int64)
+    x0, z0 = ix.min() - close, iz.min() - close
+    grid = np.zeros((ix.max() - x0 + close + 1, iz.max() - z0 + close + 1), bool)
+    grid[ix - x0, iz - z0] = True
+    grid = ndimage.binary_fill_holes(ndimage.binary_closing(grid, iterations=close))
+    gx, gz = np.nonzero(grid)
+    return np.unique((gx + x0) * 1_000_003 + (gz + z0))
+
+
+def fill_inside(means, labels, part_names, columns, flat, strict, votes, chance, names=None,
+                carry=("trash can",), above=0.15, reject_fraction=0.2, thin_height=0.08,
+                floor=None):
+    """Fill the holes in each object: take the unlabeled splats inside its own tight
+    floor-plan outline and height that are on no plane and that its detections did not
+    reject (seen with it at least 3 times, inside under `reject_fraction` of them).
+
+    Objects named in `carry` (a bin with boxes stacked on it) also take everything in their
+    outline up to `above` over their top, flat or not, so what rests on them moves too.
+    Returns (labels, {object: splats added}).
+    """
+    labels = labels.copy()
+    added = {}
+    for o, name in enumerate(part_names):
+        idx = np.nonzero(labels == o)[0]
+        if len(idx) < 50:
+            continue
+        pts = means[idx]
+        top, bottom = np.percentile(pts[:, 1], [2, 98])
+        lift = above if name in carry else 0.0
+        cand = (labels < 0) & (means[:, 1] >= top - lift) & (means[:, 1] <= bottom) \
+            & np.all(np.abs(means[:, [0, 2]] - pts[:, [0, 2]].mean(0)) < 0.5, 1)
+        if name not in carry:
+            cand &= ~strict & ~flat
+        cols = same_name_columns(o, part_names, columns, names)
+        if cols:
+            v, c = votes[:, cols].max(1), chance[:, cols].max(1)
+            cand &= ~((c >= 3) & (v < reject_fraction * c))
+        thin = bottom - top < thin_height and floor is not None and abs(bottom - floor) < 0.05
+        if thin:
+            # A mat on the floor: everything at its height inside its outline, holes closed, is the mat
+            # (the masks miss much of a dark, thin object, so votes cannot be trusted).
+            cand = (labels < 0) & (np.abs(means[:, 1] - (top + bottom) / 2) <= (bottom - top) / 2 + 0.01) \
+                & np.all(np.abs(means[:, [0, 2]] - pts[:, [0, 2]].mean(0)) < 1.0, 1)
+        cand = np.nonzero(cand)[0]
+        cand = cand[in_footprint(means[cand], closed_footprint(pts) if thin else footprint(pts, dilate=0))]
+        labels[cand] = o
+        added[o] = len(cand)
+    return labels, added
+
+
+def trim_planes(means, labels, part_names, columns, strict, votes, chance, names=None, share=0.5,
+                reach=0.02, joined_share=0.3):
+    """Send back to the room each object's splats that lie firmly on a wall or counter
+    plane unless its detections clearly held them (in `share` of the views that saw them):
+    the tabletop under a knife, the tile behind a toaster.
+    Returns (labels, {object: splats returned})."""
+    from scipy.spatial import cKDTree
+    tree = cKDTree(means)
+    labels = labels.copy()
+    trimmed = {}
+    for o in range(len(part_names)):
+        idx = np.nonzero((labels == o) & strict)[0]
+        cols = same_name_columns(o, part_names, columns, names)
+        if not len(idx) or not cols:
+            continue
+        v = votes[idx][:, cols].max(1)
+        c = chance[idx][:, cols].max(1)
+        weak = v < share * np.maximum(c, 1)
+        # A plane splat whose neighbours are largely the room's own plane is the wall or
+        # counter continuing under the object, however often the masks covered it.
+        near = tree.query_ball_point(means[idx], reach)
+        joined = np.array([np.mean((labels[n] < 0) & strict[n]) > joined_share for n in near])
+        off = idx[weak | joined]
+        labels[off] = -1
+        trimmed[o] = len(off)
+    return labels, trimmed
+
+
 def drop_unseen(labels, part_names, names, votes, chance, min_chance=4, share=0.15):
     """Send back to the room the splats of each object that no detection of its name put in
     its mask: visible to it at least `min_chance` times and inside under `share` of them, for
@@ -1031,9 +1161,19 @@ def main():
         labels, unseen = drop_unseen(labels, part_names, names, votes, chance)
         if any(unseen.values()):
             log('Returned splats no view put in their object: ' + ', '.join(f'{part_names[g]}: -{n}' for g, n in sorted(unseen.items()) if n))
+        labels, trimmed = trim_planes(means, labels, part_names, columns, strict, votes, chance, names)
+        log('Returned splats lying on a plane: ' + ', '.join(f'{part_names[g]}: -{n}' for g, n in sorted(trimmed.items()) if n))
+        labels, tails = trim_tail(means, labels, len(part_names))
+        log('Returned far tails: ' + ', '.join(f'{part_names[g]}: -{n}' for g, n in sorted(tails.items()) if n))
+        labels, inside = fill_inside(means, labels, part_names, columns, flat, strict, votes, chance, names,
+                                     floor=floor)
+        log('Filled holes: ' + ', '.join(f'{part_names[g]}: +{n}' for g, n in sorted(inside.items()) if n))
         labels, patched = fill_flat_holes(means, colors, labels, len(parent), votes, chance)
         if patched:
             log('Filled the holes in flat objects: ' + ', '.join(f'{part_names[g]}: +{n}' for g, n in sorted(patched.items())))
+        solid = solidify_floor_objects(means, rows['opacity'], labels, part_names, floor)
+        if solid:
+            log('Made floor mats solid: ' + ', '.join(f'{part_names[g]}: {n} splats' for g, n in sorted(solid.items()) if n))
         primary = {i: list(merged_tracks[roots[cols[0]]]) for i, cols in enumerate(columns)}
         merged_tracks = {i: [t for c in cols for t in merged_tracks[roots[c]]] for i, cols in enumerate(columns)}
         chosen = dict(enumerate(part_names))
