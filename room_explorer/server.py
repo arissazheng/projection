@@ -36,8 +36,17 @@ LOG = logging.getLogger(__name__)
 ACTIVE_STATES = {'queued', 'preparing', 'features', 'matching', 'alignment', 'training'}
 
 
+def hidden_rooms() -> set[str]:
+    """Built-in room ids listed one per line in .room-explorer/hidden_rooms.txt, to leave out
+    of this machine's room list."""
+    try:
+        return {line.strip() for line in (WORKSPACE / 'hidden_rooms.txt').read_text().splitlines() if line.strip()}
+    except FileNotFoundError:
+        return set()
+
+
 def bundled_result(scene_id: str) -> Path | None:
-    if scene_id in BUNDLED_ROOMS:
+    if scene_id in BUNDLED_ROOMS and scene_id not in hidden_rooms():
         local = JOBS / scene_id
         if ((local / 'status.json').is_file() and (local / FRAMES).is_dir()
                 and is_ply(local / 'result' / 'scene.ply')):

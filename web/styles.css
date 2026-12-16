@@ -343,9 +343,9 @@ button.icon-button:enabled:active { padding: 1px 0 0 1px; }
 /* A square pixel marker on every movable object; the label is a classic yellow tooltip */
 .object-dot {
   position: absolute;
-  width: 5px;
+  width: 8px;
   min-width: 0;
-  height: 5px;
+  height: 8px;
   min-height: 0;
   padding: 0;
   transform: translate(-50%, -50%);
@@ -357,7 +357,7 @@ button.icon-button:enabled:active { padding: 1px 0 0 1px; }
   touch-action: none;
 }
 .object-dot:enabled:active { padding: 0; box-shadow: 1px 1px 0 rgb(0 0 0 / .6); }
-.object-dot:enabled:hover { width: 8px; height: 8px; }
+.object-dot:enabled:hover { width: 11px; height: 11px; }
 .object-dot::before { content: ''; position: absolute; inset: -10px; }
 .object-dot::after {
   content: attr(data-label);
@@ -375,7 +375,7 @@ button.icon-button:enabled:active { padding: 1px 0 0 1px; }
   pointer-events: none;
 }
 .object-dot:hover::after, .object-dot:focus-visible::after, .object-dot.active::after { opacity: 1; }
-.object-dot.active { width: 8px; height: 8px; background: var(--pink); box-shadow: 1px 1px 0 rgb(0 0 0 / .6); cursor: grabbing; }
+.object-dot.active { width: 11px; height: 11px; background: var(--pink); box-shadow: 1px 1px 0 rgb(0 0 0 / .6); cursor: grabbing; }
 #stage[data-mode="gestures"] .object-dot { cursor: default; }
 
 .view-status {
