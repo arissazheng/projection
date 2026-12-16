@@ -6,8 +6,8 @@
   <meta name="description" content="Room Explorer is a CS 180 project that turns a video of a real room into a gesture-controlled 3D walkthrough.">
   <meta name="theme-color" content="#151614">
   <title>Room Explorer — A CS 180 Project</title>
-  <link rel="stylesheet" href="styles.css">
-  <script src="explore.js" defer></script>
+  <link rel="stylesheet" href="styles.css?v=walkthrough">
+  <script src="explore.js?v=walkthrough" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -16,7 +16,7 @@
       <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Room Explorer</a>
       <nav aria-label="Main navigation">
         <a href="#method">Method</a>
-        <a href="#interaction">Demo</a>
+        <a href="#interaction">Recorded demo</a>
         <a href="#results">Results</a>
       </nav>
       <a class="source-link" href="https://github.com/arissazheng/projection">Source code</a>
@@ -25,21 +25,23 @@
 
   <main id="main">
     <section class="hero shell" id="top" aria-labelledby="hero-title">
-      <div class="hero-copy">
+      <div>
         <p class="label">CS 180 · Final project</p>
         <h1 id="hero-title">Walk into<br>your <em>video.</em></h1>
+      </div>
+      <div class="hero-copy">
         <p class="lede">Film a room with your phone. Walk through it again in your browser, look around, and pick up objects with your hands.</p>
-        <a class="button primary" href="#interaction">Watch the demo</a>
+        <div class="walkthrough-actions">
+          <a class="button primary" data-walkthrough href="play/?room=kitchen-interactive">Play Andy’s Kitchen</a>
+          <a class="button secondary" data-walkthrough href="play/?room=hallway-clear">Play the Hallway</a>
+        </div>
       </div>
       <figure class="hero-view">
-        <img id="room-image" src="assets/kitchen.webp" width="1160" height="735" alt="A reconstructed kitchen with a refrigerator, wooden countertop and stove" fetchpriority="high">
-        <div class="image-tag"><span class="tag-dot"></span>Andy’s Kitchen · 3D reconstruction</div>
+        <iframe id="walkthrough-frame" src="play/?embed=1" title="Room Explorer interactive walkthrough"
+                loading="lazy" allow="camera; fullscreen" allowfullscreen></iframe>
         <figcaption class="view-strip">
-          <span>Compare two viewpoints</span>
-          <div class="switch" role="group" aria-label="Kitchen viewpoint">
-            <button type="button" aria-pressed="true" data-image="assets/kitchen.webp" data-alt="Kitchen reconstruction from the starting viewpoint" data-for="room-image">Start</button>
-            <button type="button" aria-pressed="false" data-image="assets/kitchen-side.webp" data-alt="Kitchen reconstruction from a viewpoint shifted sideways" data-for="room-image">Step sideways</button>
-          </div>
+          <span>Seven rooms reconstructed from phone footage</span>
+          <a href="play/">Open the full-size player</a>
         </figcaption>
       </figure>
     </section>
@@ -50,19 +52,31 @@
           <div><p class="label">Reconstruction</p><h2>From footage to space</h2></div>
           <p>In a video, the camera chooses where you look. We wanted the viewer to choose where to stand and what to look at.</p>
         </div>
-        <figure class="capture">
-          <div class="filmstrip">
-            <img src="assets/capture-0.webp" alt="The kitchen aisle, seen from the beginning of the capture" loading="lazy" width="416" height="740">
-            <img src="assets/capture-12.webp" alt="Another frame in the kitchen capture showing the stove and counter" loading="lazy" width="416" height="740">
-            <img src="assets/capture-24.webp" alt="A later frame in the overlapping kitchen footage" loading="lazy" width="416" height="740">
-          </div>
-          <figcaption>Overlapping frames from the phone video used to reconstruct Andy’s Kitchen.</figcaption>
-        </figure>
+        <div class="method-figures">
+          <figure class="capture">
+            <div class="filmstrip">
+              <img src="assets/capture-0.webp" alt="The kitchen aisle, seen from the beginning of the capture" loading="lazy" width="416" height="740">
+              <img src="assets/capture-12.webp" alt="Another frame in the kitchen capture showing the stove and counter" loading="lazy" width="416" height="740">
+              <img src="assets/capture-24.webp" alt="A later frame in the overlapping kitchen footage" loading="lazy" width="416" height="740">
+            </div>
+            <figcaption>Overlapping frames from the phone video used to reconstruct Andy’s Kitchen.</figcaption>
+          </figure>
+          <figure class="feature-view viewpoint">
+            <img id="room-image" src="assets/kitchen.webp" width="1160" height="735" alt="Kitchen reconstruction from the starting viewpoint" loading="lazy">
+            <figcaption class="view-strip">
+              <span>Compare two viewpoints</span>
+              <div class="switch" role="group" aria-label="Kitchen viewpoint">
+                <button type="button" aria-pressed="true" data-image="assets/kitchen.webp" data-alt="Kitchen reconstruction from the starting viewpoint" data-for="room-image">Start</button>
+                <button type="button" aria-pressed="false" data-image="assets/kitchen-side.webp" data-alt="Kitchen reconstruction from a viewpoint shifted sideways" data-for="room-image">Step sideways</button>
+              </div>
+            </figcaption>
+          </figure>
+        </div>
         <div class="method-grid">
           <article><p class="label">Capture</p><h3>Choose useful views</h3><p>Room Explorer accepts a video or 12–500 overlapping photos. For video, FFmpeg extracts frames and we favor sharp images. Walking sideways gives the camera different views of the same surfaces.</p></article>
           <article><p class="label">Align</p><h3>Recover camera positions</h3><p>COLMAP finds matching details, such as cabinet corners, across images. It estimates camera poses and triangulates a sparse 3D point cloud. We correct lens distortion and orient the reconstruction for the viewer.</p><a class="text-link" href="https://colmap.github.io/tutorial.html">COLMAP documentation</a></article>
           <article><p class="label">Train</p><h3>Fit the splats</h3><p>Brush fits soft 3D ellipsoids called Gaussians to the aligned images. Their size, orientation, color and opacity change during training so rendered views resemble the original frames. We also provide a CUDA training path in Colab.</p><a class="text-link" href="https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/">Gaussian splatting paper</a></article>
-          <article><p class="label">Explore</p><h3>Render a new viewpoint</h3><p>SuperSplat draws the saved splats in the browser. When you move sideways, close objects shift more than distant walls. That effect, called parallax, is what you see in the two reconstructed views at the top.</p><a class="text-link" href="https://developer.playcanvas.com/user-manual/supersplat/viewer/">SuperSplat Viewer</a></article>
+          <article><p class="label">Explore</p><h3>Render a new viewpoint</h3><p>SuperSplat draws the saved splats in the browser. When you move sideways, close objects shift more than distant walls. Try the two reconstructed views above to see this effect, called parallax.</p><a class="text-link" href="https://developer.playcanvas.com/user-manual/supersplat/viewer/">SuperSplat Viewer</a></article>
         </div>
       </div>
     </section>
@@ -72,8 +86,7 @@
         <div class="section-head">
           <div><p class="label">Recorded demo</p><h2>Explore the kitchen</h2></div>
           <div class="demo-intro">
-            <p>Watch the walkthrough from the stove to the table. The two interactable objects in this recording are the pot and the computer.</p>
-            <a class="button secondary" href="play/">Play in your browser</a>
+            <p>Watch the pot and computer move in Andy’s Kitchen. In the hallway, you can move the water bottle.
           </div>
         </div>
         <div class="interaction-grid">
@@ -93,15 +106,9 @@
           <div class="object-details">
             <article><h3>Separate the object</h3><p>Each movable object uses its own 3D splats. For example, we outlined the pot in a rendered view and used depth and height to select its splats. Moving the selected splats carries the original color and shape with the pot.</p></article>
             <article><h3>Reveal the surface underneath</h3><p>Some areas were hidden throughout filming. We fit a plane to the visible surface around the object, add thin splats where coverage is missing, and color them from nearby surface samples. Fading the patch edges helps it blend with the surrounding scan.</p></article>
-            <article><h3>Move it with your hand</h3><p>MediaPipe tracks hand landmarks. The app matches the pointer to a nearby object, grabs it on a pinch or fist, and updates its 3D position as the hand moves. On release, the object keeps its new horizontal position at its original height.</p></article>
+            <article><h3>Move it with your hand</h3><p>MediaPipe tracks hand landmarks. The app matches the pointer to a nearby object, grabs it when the user makes a fist, and updates its 3D position as the hand moves. On release, the object keeps its new horizontal position at its original height.</p></article>
           </div>
         </div>
-        <section class="playable-demo" aria-labelledby="playable-demo-title">
-          <h3 id="playable-demo-title">Walk through a room</h3>
-          <iframe src="play/?embed=1" title="Room Explorer interactive walkthrough"
-                  loading="lazy" allow="camera; fullscreen" allowfullscreen></iframe>
-          <a class="text-link" href="play/">Open the full-size player</a>
-        </section>
       </div>
     </section>
 
@@ -154,9 +161,9 @@
           <article><h3>Current limits</h3><p>Walls and counters render with depth, and this walkthrough has no collision geometry. It can also blur from poorly captured angles. Surface filling approximates the color and shape beneath objects, including any grain the camera never saw.</p></article>
           <article><h3>The next experiment</h3><p>Record held-out reference views on marked floor positions and compare them with renders from the same viewpoints. Then ask first-time users to walk to an item, pick it up, and place it. Measure task completion, false activations, and tracking dropouts using session logs.</p></article>
         </div>
-        <p class="evidence">The recording shows the working walkthrough. Our tracking and reconstruction checks were qualitative. The user study and held-out image comparison are proposed follow-up experiments.</p>
+        <p class="evidence">Our walkthrough, tracking, and reconstruction checks were qualitative. The user study and held-out image comparison are proposed follow-up experiments.</p>
         <details class="reproduce">
-          <summary>Data and how to reproduce the demo</summary>
+          <summary>Data and how to reproduce the walkthrough</summary>
           <p>Andy’s bundled scene comes from the team’s <code>IMG_3049</code> capture. The repository also includes Arissa’s kitchen reconstruction and Jimmy’s segmented room. The scenes store splats in PLY files, camera settings in JSON, and the object manifest alongside each segmented room.</p>
           <p>Download the bundled rooms with <code>git lfs pull --include="examples/**"</code> and follow the repository’s setup instructions. The saved rooms open directly in the browser viewer. New reconstruction runs need camera alignment and splat training. The repository provides a local Brush workflow and an optional NVIDIA GPU workflow through Colab for training and SAM 3 segmentation.</p>
         </details>

@@ -1,6 +1,6 @@
 # Room Explorer sites
 
-GitHub Pages serves the project report at the repository's site root. The Demo section embeds the recorded video and the interactive picker for all seven shared rooms. The full-size player is under `play/`, and the combined reconstruction opens directly at `play/?room=kitchen-living-room`.
+GitHub Pages serves the project report at the repository's site root. The interactive picker for all seven shared rooms is on the landing page. The Recorded demo section shows the kitchen walkthrough and object movement. The full-size player is under `play/`, and the combined reconstruction opens directly at `play/?room=kitchen-living-room`.
 
 ## Build and preview
 
