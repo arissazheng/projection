@@ -6,8 +6,8 @@
   <meta name="description" content="Room Explorer is a CS 180 project that turns a video of a real room into a gesture-controlled 3D walkthrough.">
   <meta name="theme-color" content="#151614">
   <title>Room Explorer — A CS 180 Project</title>
-  <link rel="stylesheet" href="styles.css?v=report-3">
-  <script src="explore.js?v=report-2" defer></script>
+  <link rel="stylesheet" href="styles.css?v=report-4">
+  <script src="explore.js?v=report-4" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -26,21 +26,23 @@
 
   <main id="main">
     <section class="hero shell" id="top" aria-labelledby="hero-title">
-      <div class="hero-copy">
+      <div>
         <p class="label">CS 180 · Final project</p>
         <h1 id="hero-title">Walk into<br>your <em>video.</em></h1>
+      </div>
+      <div class="hero-copy">
         <p class="lede">Film a room with your phone. Walk through it again in your browser, look around, and pick up objects with your hands.</p>
-        <a class="button primary" href="play/">Open the interactive player</a>
+        <div class="walkthrough-actions">
+          <a class="button primary" data-walkthrough href="play/?room=kitchen-interactive">Play Andy’s Kitchen</a>
+          <a class="button secondary" data-walkthrough href="play/?room=hallway-clear">Play the Hallway</a>
+        </div>
       </div>
       <figure class="hero-view">
-        <img id="room-image" src="assets/kitchen.webp" width="1160" height="735" alt="A reconstructed kitchen with a refrigerator, wooden countertop and stove" fetchpriority="high">
-        <div class="image-tag"><span class="tag-dot"></span>Andy’s Kitchen · 3D reconstruction</div>
+        <iframe id="walkthrough-frame" src="play/?embed=1" title="Room Explorer interactive walkthrough"
+                loading="lazy" allow="camera; fullscreen" allowfullscreen></iframe>
         <figcaption class="view-strip">
-          <span>Compare two viewpoints</span>
-          <div class="switch" role="group" aria-label="Kitchen viewpoint">
-            <button type="button" aria-pressed="true" data-image="assets/kitchen.webp" data-alt="Kitchen reconstruction from the starting viewpoint" data-for="room-image">Start</button>
-            <button type="button" aria-pressed="false" data-image="assets/kitchen-side.webp" data-alt="Kitchen reconstruction from a viewpoint shifted sideways" data-for="room-image">Step sideways</button>
-          </div>
+          <span>Seven rooms reconstructed from phone footage</span>
+          <a href="play/">Open the full-size player</a>
         </figcaption>
       </figure>
     </section>

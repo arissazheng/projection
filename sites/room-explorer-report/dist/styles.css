@@ -34,8 +34,10 @@ nav { display: flex; gap: clamp(1rem, 3vw, 2.7rem); }
 nav a, .source-link { color: var(--dim); font-size: .9rem; }
 nav a:hover, .source-link:hover { color: white; }
 .source-link { text-align: right; justify-self: end; }
-.hero { display: grid; grid-template-columns: .79fr 1.21fr; gap: clamp(1.5rem, 4vw, 4rem); align-items: center; padding-block: clamp(3rem, 6.5vw, 7rem); }
-.hero-copy { padding-bottom: .8rem; }
+.hero { display: grid; grid-template-columns: .79fr 1.21fr; gap: clamp(1.5rem, 4vw, 4rem); align-items: end; padding-block: clamp(2.75rem, 4vw, 5rem); }
+.hero-copy { padding-bottom: .4rem; }
+.walkthrough-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.35rem; }
+.walkthrough-actions .button { margin-top: 0; }
 .label { text-transform: uppercase; color: var(--orange); letter-spacing: .145em; font-size: .78rem; line-height: 1.35; font-weight: 650; margin-bottom: .9rem; }
 h1, h2 { font-family: var(--serif); font-weight: 400; }
 h1 { font-size: clamp(5rem, 8.75vw, 9rem); line-height: .83; letter-spacing: -.047em; }
@@ -46,6 +48,10 @@ h1 em { color: var(--orange); font-weight: inherit; }
 .primary:hover { background: #ffc19a; }
 .hero-view, .feature-view { position: relative; border: 1px solid var(--line); border-radius: .48rem; overflow: hidden; background: #252722; }
 .hero-view img { aspect-ratio: 1160 / 735; object-fit: cover; }
+.hero-view { grid-column: 1 / -1; }
+.hero-view iframe { display: block; width: 100%; height: clamp(34rem, 68vh, 46rem); border: 0; background: #151614; }
+.secondary { color: var(--cream); border: 1px solid var(--line); }
+.secondary:hover { border-color: var(--orange); }
 .feature-view video { display: block; width: 100%; height: auto; aspect-ratio: 1440 / 932; background: #10110f; }
 .image-tag { display: flex; align-items: center; gap: .48rem; position: absolute; top: .75rem; left: .75rem; font-size: .82rem; padding: .42rem .57rem; border-radius: .24rem; background: #141613e8; }
 .tag-dot { width: .48rem; height: .48rem; border-radius: 50%; background: var(--orange); }
@@ -122,6 +128,8 @@ footer .shell { display: flex; align-items: center; justify-content: space-betwe
   .section-head { gap: .8rem; }
   .hero { padding-top: 2.8rem; }
   .hero-copy { padding-bottom: .35rem; }
+  .hero-copy .lede { margin-top: 0; }
+  .hero-view iframe { height: 44rem; }
   nav { gap: .9rem; }
   .top-inner { gap: .5rem; min-height: 3.7rem; grid-template-columns: 1fr auto; }
   .source-link { display: none; }
