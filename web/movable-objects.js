@@ -66,14 +66,15 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     const entity = new Entity(`object-${id}`, app);
     // The source PLYs share the room's coordinates. Match SuperSplat's import rotation.
     entity.setLocalEulerAngles(0, 0, 180);
-    entity.addComponent('gsplat', { asset: assets[index], unified: true });
+    const asset = assets[index];
+    entity.addComponent('gsplat', { asset, unified: true });
     app.root.addChild(entity);
     const label = labels[index];
     const number = (ordinals.get(label) ?? 0) + 1;
     ordinals.set(label, number);
     const name = counts.get(label) > 1 ? `${label} ${number}` : label;
     return { entity, center: [-center[0], -center[1], center[2]], label: name,
-      bounds: objectBounds(object), restHeight: entity.getPosition().y };
+      bounds: objectBounds(object, asset.resource.aabb), restHeight: entity.getPosition().y };
   });
   const overlays = attachOverlays(layer, cameraEntity, items);
   let drag;

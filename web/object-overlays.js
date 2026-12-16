@@ -6,9 +6,17 @@ function polygon(className) {
   return shape;
 }
 
-export function objectBounds({ box_min: minimum, box_max: maximum }) {
-  if (![minimum, maximum].every(point => Array.isArray(point) && point.length === 3
-    && point.every(Number.isFinite))) return null;
+export function objectBounds({ box_min, box_max }, resourceBounds) {
+  const isPoint = point => Array.isArray(point) && point.length === 3 && point.every(Number.isFinite);
+  let minimum = box_min;
+  let maximum = box_max;
+  if ((!isPoint(minimum) || !isPoint(maximum)) && resourceBounds) {
+    const low = resourceBounds.getMin();
+    const high = resourceBounds.getMax();
+    minimum = [low.x, low.y, low.z];
+    maximum = [high.x, high.y, high.z];
+  }
+  if (!isPoint(minimum) || !isPoint(maximum)) return null;
   // The viewer rotates the source coordinates by 180° about Z.
   return [[-maximum[0], -maximum[1], minimum[2]], [-minimum[0], -minimum[1], maximum[2]]];
 }
