@@ -3,7 +3,10 @@
 SAM 3 segments + tracks text-prompted objects across the aligned video frames, then
 depth-checked voting assigns each Gaussian splat to an object (or background).
 Each object then grows into the connected splats the views never showed as anything else
-(its back, underside and inside), so moving it carries all of it.
+(its back, underside and inside), so moving it carries all of it, but never onto the
+room's flat surfaces (walls, counters, floor). Objects that are one thing found twice
+merge; objects whose splats form separate clusters split; and detections SAM 3 barely
+saw are dropped, so every movable object is one whole thing.
 
 Usage: python -m room_explorer.segment ROOM_EXPORT
 Outputs: objects.json, labels.npy, object_XX_<label>.ply, scene_without_objects.ply, preview.jpg
@@ -302,19 +305,85 @@ def merge_touching(means, labels, k, min_splats, touch=0.01, share=0.3):
     return sorted(groups.values())
 
 
-def grow(means, scales, labels, votes, chance, min_splats, radius=0.012, pad=0.5, max_box=0.5,
-         reject_fraction=0.2, base_gap=0.004, colors=None, color_tol=0.12):
+def find_planes(means, n_planes=14, tol=0.008, iters=600, sample=300_000, min_share=0.01, seed=0):
+    """RANSAC the room's large flat surfaces (floor, counters, walls, backsplash).
+
+    Returns (normal, offset) pairs, largest first, for planes holding at least min_share
+    of a random sample of the given splats.
+    """
+    rng = np.random.default_rng(seed)
+    pts = means[rng.choice(len(means), min(sample, len(means)), replace=False)].astype(np.float64)
+    alive = np.ones(len(pts), bool)
+    planes = []
+    for _ in range(n_planes):
+        P = pts[alive]
+        if len(P) < 1000:
+            break
+        tri = P[rng.integers(0, len(P), (iters, 3))]
+        normals = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        length = np.linalg.norm(normals, axis=1)
+        ok = length > 1e-9
+        normals = normals[ok] / length[ok, None]
+        offsets = -(normals * tri[ok, 0]).sum(1)
+        probe = P[rng.choice(len(P), min(20_000, len(P)), replace=False)]
+        best = (np.abs(probe @ normals.T + offsets) < tol).sum(0).argmax()
+        inliers = np.abs(P @ normals[best] + offsets[best]) < tol
+        center = P[inliers].mean(0)
+        normal = np.linalg.svd(P[inliers] - center, full_matrices=False)[2][-1]
+        inliers = np.abs(P @ normal + -(normal @ center)) < tol
+        if inliers.sum() < min_share * len(pts):
+            break
+        planes.append((normal, -(normal @ center)))
+        alive[np.nonzero(alive)[0][inliers]] = False
+    return planes
+
+
+def flat_surface(means, planes, tol=0.008, radius=0.04, min_neighbors=25):
+    """Mask of splats that lie on one of the planes inside a densely filled patch of it.
+
+    An object that merely crosses a plane has few neighbours on it; a counter or wall has many.
+    """
+    from scipy.spatial import cKDTree
+    flat = np.zeros(len(means), bool)
+    for normal, offset in planes:
+        near = np.nonzero(np.abs(means @ normal + offset) < tol)[0]
+        if len(near):
+            tree = cKDTree(means[near])
+            flat[near[tree.query_ball_point(means[near], radius, return_length=True) >= min_neighbors]] = True
+    return flat
+
+
+def strip_surface(means, colors, labels, flat, radius=0.03, color_tol=0.08):
+    """Return labels without the flat-surface splats that only rode along with an object's mask.
+
+    A thin object (a knife, a mat) lies within the depth tolerance of the counter or floor
+    under it, so that surface votes with it. Such a splat goes back to the room when its
+    colour matches the unlabeled surface around it.
+    """
+    from scipy.spatial import cKDTree
+    labels = labels.copy()
+    surface = np.nonzero(flat & (labels < 0))[0]
+    if not len(surface):
+        return labels
+    tree = cKDTree(means[surface])
+    own = np.nonzero(flat & (labels >= 0))[0]
+    for i, near in zip(own, tree.query_ball_point(means[own], radius)):
+        if len(near) >= 5 and np.linalg.norm(colors[i] - np.median(colors[surface[near]], 0)) < color_tol:
+            labels[i] = -1
+    return labels
+
+
+def grow(means, scales, labels, votes, chance, min_splats, flat=None, radius=0.012, pad=0.3, max_box=0.5,
+         reject_fraction=0.2, base_gap=0.004, cap=1.0):
     """Add the splats each object's surface votes missed: its back, underside and inside.
 
     Starting from an object's labeled splats, take connected unlabeled splats (within a
-    radius scaled to the object's splat size) inside its padded box and above its base.
-    A splat is never taken when the views clearly showed it as something else: visible
-    with the object in view at least 3 times, yet inside its mask under reject_fraction
-    of those times. That keeps the wall, tile or counter behind an object in the room.
-    With colors, such a splat is still taken when its colour is within color_tol of the
-    object's median colour: SAM 3's outline hugs an object, so splats on its silhouette
-    often project just outside the mask in every view.
-    The PLY convention is +y down.
+    radius scaled to the object's splat size) inside its padded box and above its base,
+    nearest first, and at most cap times as many as it already has. Never take a splat
+    on the room's flat surfaces (flat), nor one the views clearly showed as something
+    else: visible with the object in view at least 3 times, yet inside its mask under
+    reject_fraction of those times. Without these limits an object spreads along the wall
+    or counter it touches and drags it along. The PLY convention is +y down.
     """
     from scipy.spatial import cKDTree
     labels = labels.copy()
@@ -334,26 +403,97 @@ def grow(means, scales, labels, votes, chance, min_splats, radius=0.012, pad=0.5
         blo, bhi = lo - (size.max() * pad + r), hi + (size.max() * pad + r)
         bhi[1] = hi[1] - base_gap  # never below the object's base (the surface it rests on)
         free = (labels < 0) & np.all((means >= blo) & (means <= bhi), 1)
+        if flat is not None:
+            free &= ~flat
         rejected = (chance[:, o] >= 3) & (votes[:, o] < reject_fraction * chance[:, o])
-        if colors is not None:
-            rejected &= np.linalg.norm(colors - np.median(colors[own], 0), axis=1) > color_tol
         cand = np.nonzero(free & ~rejected)[0]
         if not len(cand):
             continue
         tree = cKDTree(means[cand])
         taken = np.zeros(len(cand), bool)
+        budget = int(cap * len(own))
         frontier = pts
-        while len(frontier):
+        while len(frontier) and taken.sum() < budget:
             hits = tree.query_ball_point(frontier, r, return_sorted=False)
             new = np.unique(np.fromiter((j for h in hits for j in h), np.int64))
             new = new[~taken[new]] if len(new) else new
             if not len(new):
                 break
+            new = new[:budget - int(taken.sum())]
             taken[new] = True
             frontier = means[cand[new]]
         labels[cand[taken]] = o
         added[o] = int(taken.sum())
     return labels, added
+
+
+def split_parts(means, labels, n, gap=0.02, min_part=300, part_share=0.25, attach=0.05):
+    """Split objects whose splats form separate clusters, and drop detached crumbs.
+
+    One SAM 3 track sometimes covers two neighbours (a bottle and the paper towel roll
+    beside it). Clusters more than `gap` apart with at least max(min_part, part_share of
+    the object) splats become objects of their own. Smaller clusters join the nearest big
+    one if within `attach`, otherwise they return to the room rather than fly along.
+    Returns (labels, parent) where parent[i] is the input object of output object i.
+    """
+    from scipy.sparse.csgraph import connected_components
+    from scipy.spatial import cKDTree
+    out = np.full_like(labels, -1)
+    parent = []
+    for o in range(n):
+        idx = np.nonzero(labels == o)[0]
+        if not len(idx):
+            continue
+        tree = cKDTree(means[idx])
+        _, comp = connected_components(tree.sparse_distance_matrix(tree, gap, output_type='coo_matrix'), directed=False)
+        sizes = np.bincount(comp)
+        order = np.argsort(-sizes)
+        big = [c for c in order if sizes[c] >= max(min_part, part_share * len(idx))] or [order[0]]
+        trees = {c: cKDTree(means[idx[comp == c]]) for c in big}
+        owner = np.where(np.isin(comp, big), comp, -1)
+        for c in order:
+            if c in big:
+                continue
+            dist = {b: trees[b].query(means[idx[comp == c]])[0].min() for b in big}
+            nearest = min(dist, key=dist.get)
+            if dist[nearest] < attach:
+                owner[comp == c] = nearest
+        for c in big:
+            out[idx[owner == c]] = len(parent)
+            parent.append(o)
+    return out, parent
+
+
+def name_parts(labels, parent, votes, chance, names, top=3):
+    """Pick each object's detections and label from the votes of its own splats.
+
+    The columns holding most of an object's votes are its detections; the label is the
+    name with the most votes. When two pieces split from one object would get the same
+    name, the second takes its next detection whose mask held it at least half the time.
+    Returns (columns per object, label per object).
+    """
+    columns, label_of, used = [], [], {}
+    for i, p in enumerate(parent):
+        mask = labels == i
+        total = votes[mask].sum(0, dtype=np.int64)
+        cols = [int(c) for c in np.argsort(-total)[:top] if total[c] > 0.1 * total.max()]
+        counts = {}
+        for c in cols:
+            counts[names[c]] = counts.get(names[c], 0) + int(total[c])
+        label = max(counts, key=counts.get)
+        taken = used.setdefault(p, set())
+        if label in taken:
+            ratio = {}
+            for c in cols:
+                seen = chance[mask, c].sum(dtype=np.int64)
+                if seen >= 50 and names[c] not in taken:
+                    ratio[names[c]] = max(ratio.get(names[c], 0), total[c] / seen)
+            if ratio and max(ratio.values()) >= 0.5:
+                label = max(ratio, key=ratio.get)
+        taken.add(label)
+        columns.append(cols)
+        label_of.append(label)
+    return columns, label_of
 
 
 def robust_box(points):
@@ -415,6 +555,9 @@ def main():
     p.add_argument('--no-grow', action='store_true',
                    help="keep only splats seen on objects' surfaces (skip adding their backs and insides)")
     p.add_argument('--min-splats', type=int, default=100)
+    p.add_argument('--min-object-frames', type=int, default=10, help='drop objects seen in fewer frames')
+    p.add_argument('--min-object-score', type=float, default=0.75, help='drop objects whose best detection scored lower')
+    p.add_argument('--min-object-splats', type=int, default=300, help='drop objects with fewer splats')
     p.add_argument('--depth-tol', type=float, default=0.05)
     p.add_argument('--max-area-frac', type=float, default=0.35, help='drop tracks whose mask ever covers more of the frame than this')
     p.add_argument('--contain', type=float, default=0.7, help='merge groups when box overlap / smaller box exceeds this')
@@ -521,25 +664,57 @@ def main():
                                 votes=votes[seen].astype(np.int16), chance=chance[seen].astype(np.int16),
                                 labels=labels)
             log(f'Saved vote tables for {len(seen):,} splats to {work / "votes.npz"}')
+    chosen = {}  # object index -> label picked from its splats' votes
+    primary = None  # object index -> tracks of its main detection
     if not args.no_grow and roots:
         t2 = time.time()
         scales = np.exp(gs[1]).max(1)
-        before = np.bincount(labels[labels >= 0], minlength=len(roots))
+        colors = np.clip(0.5 + 0.2821 * np.stack([rows[f'f_dc_{i}'] for i in range(3)], 1), 0, 1)
+        names = []
+        for root in roots:
+            best_track = max(merged_tracks[root], key=lambda track: tracks[track]['score'])
+            names.append(tracks[best_track]['prompt'])
         labels, dropped = dissolve_blobs(means, labels)
         if dropped:
             log(f'Returned {len(dropped)} objects wider than 0.6 units to the room: {dropped}')
-        labels, added = grow(means, scales, labels, votes, chance, args.min_splats)
-        log(f'Grew objects in {time.time() - t2:.0f} s: ' + ', '.join(
-            f'{g}: {before[g]}+{n}' for g, n in sorted(added.items())))
+        flat = flat_surface(means, find_planes(means[labels < 0]))
+        labels = strip_surface(means, colors, labels, flat)
+        labels, added = grow(means, scales, labels, votes, chance, args.min_splats, flat=flat)
+        log(f'Grew objects in {time.time() - t2:.0f} s ({flat.mean():.0%} of splats on flat room surfaces): '
+            + ', '.join(f'{g}: +{n}' for g, n in sorted(added.items())))
         groups = merge_touching(means, labels, len(roots), args.min_splats)
         remap = np.full(len(roots) + 1, -1, np.int32)
         for new, group in enumerate(groups):
             remap[group] = new
         labels = np.where(labels >= 0, remap[labels], -1).astype(np.int32)
-        merged_tracks = {new: [t for g in group for t in merged_tracks[roots[g]]] for new, group in enumerate(groups)}
-        roots = list(range(len(groups)))
-        log(f'{len(groups)} objects after merging pieces of the same thing')
+        labels, parent = split_parts(means, labels, len(groups))
+        columns, part_names = name_parts(labels, parent, votes, chance, names)
+        primary = {i: list(merged_tracks[roots[cols[0]]]) for i, cols in enumerate(columns)}
+        merged_tracks = {i: [t for c in cols for t in merged_tracks[roots[c]]] for i, cols in enumerate(columns)}
+        chosen = dict(enumerate(part_names))
+        roots = list(range(len(parent)))
+        log(f'{len(groups)} objects after merging pieces of the same thing, {len(roots)} after splitting separate ones')
     del votes, chance
+
+    # Drop objects SAM 3 barely saw: a few-frame, low-score detection is usually a piece of
+    # the sink or counter, and dragging it moves a smear.
+    kept = []
+    for root in roots:
+        members = primary[root] if primary is not None else merged_tracks[root]
+        frames_seen = sum(tracks[t]['frames'] for t in members)
+        score = max(tracks[t]['score'] for t in members)
+        count = int((labels == roots.index(root)).sum())
+        if frames_seen >= args.min_object_frames and score >= args.min_object_score and count >= args.min_object_splats:
+            kept.append(root)
+        else:
+            log(f'Dropped {chosen.get(roots.index(root), tracks[members[0]]["prompt"])}: '
+                f'{frames_seen} frames, score {score:.2f}, {count} splats')
+    remap = np.full(len(roots) + 1, -1, np.int32)
+    for new, root in enumerate(kept):
+        remap[roots.index(root)] = new
+    labels = np.where(labels >= 0, remap[labels], -1).astype(np.int32)
+    chosen = {new: chosen[roots.index(root)] for new, root in enumerate(kept) if roots.index(root) in chosen}
+    roots = kept
 
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out) as temporary:
@@ -555,7 +730,7 @@ def main():
             for track in members:
                 prompt = tracks[track]['prompt']
                 prompt_scores[prompt] = max(prompt_scores.get(prompt, 0), tracks[track]['score'])
-            label = max(prompt_scores, key=prompt_scores.get)
+            label = chosen.get(index) or max(prompt_scores, key=prompt_scores.get)
             slug = re.sub(r'[^a-z0-9]+', '_', label.lower()).strip('_')
             filename = f'object_{index:02d}_{slug}.ply'
             write_ply(export / filename, rows[mask])
