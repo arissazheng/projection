@@ -256,8 +256,54 @@ def merge_columns(table, remap, k):
     return out
 
 
+def dissolve_blobs(means, labels, max_box=0.6):
+    """Return labels with objects wider than max_box put back in the room.
+
+    Tracks of different prompts that overlap in 2D are chained together, and a chain can
+    span several appliances along a counter. Such an object is not one movable thing, and
+    dragging it moves scattered pieces of its neighbours. Their splats return to the room,
+    so the real objects can grow into them.
+    """
+    labels = labels.copy()
+    dropped = []
+    for o in np.unique(labels[labels >= 0]):
+        lo, hi = np.percentile(means[labels == o], [2, 98], axis=0)
+        if (hi - lo).max() > max_box:
+            labels[labels == o] = -1
+            dropped.append(int(o))
+    return labels, dropped
+
+
+def merge_touching(means, labels, k, min_splats, touch=0.01, share=0.3):
+    """Group objects that are one thing found twice (often under different prompts).
+
+    Two objects merge when their boxes overlap and over `share` of the smaller one's
+    splats lie within `touch` of the other's. Objects left with fewer than min_splats
+    splats are dropped. Returns the kept groups as lists of object indices.
+    """
+    from scipy.spatial import cKDTree
+    sizes = np.bincount(labels[labels >= 0], minlength=k)
+    keep = [o for o in range(k) if sizes[o] >= min_splats]
+    boxes = {o: robust_box(means[labels == o]) for o in keep}
+    trees = {o: cKDTree(means[labels == o]) for o in keep}
+    uf = UnionFind()
+    for i, a in enumerate(keep):
+        uf.find(a)
+        for b in keep[i + 1:]:
+            if box_overlap(boxes[a], boxes[b])[1] < 0.3:
+                continue
+            small, big = (a, b) if sizes[a] < sizes[b] else (b, a)
+            d, _ = trees[big].query(trees[small].data, distance_upper_bound=touch)
+            if np.isfinite(d).mean() > share:
+                uf.union(a, b)
+    groups = {}
+    for o in keep:
+        groups.setdefault(uf.find(o), []).append(o)
+    return sorted(groups.values())
+
+
 def grow(means, scales, labels, votes, chance, min_splats, radius=0.012, pad=0.5, max_box=0.5,
-         reject_fraction=0.2, base_gap=0.004):
+         reject_fraction=0.2, base_gap=0.004, colors=None, color_tol=0.12):
     """Add the splats each object's surface votes missed: its back, underside and inside.
 
     Starting from an object's labeled splats, take connected unlabeled splats (within a
@@ -265,6 +311,9 @@ def grow(means, scales, labels, votes, chance, min_splats, radius=0.012, pad=0.5
     A splat is never taken when the views clearly showed it as something else: visible
     with the object in view at least 3 times, yet inside its mask under reject_fraction
     of those times. That keeps the wall, tile or counter behind an object in the room.
+    With colors, such a splat is still taken when its colour is within color_tol of the
+    object's median colour: SAM 3's outline hugs an object, so splats on its silhouette
+    often project just outside the mask in every view.
     The PLY convention is +y down.
     """
     from scipy.spatial import cKDTree
@@ -286,6 +335,8 @@ def grow(means, scales, labels, votes, chance, min_splats, radius=0.012, pad=0.5
         bhi[1] = hi[1] - base_gap  # never below the object's base (the surface it rests on)
         free = (labels < 0) & np.all((means >= blo) & (means <= bhi), 1)
         rejected = (chance[:, o] >= 3) & (votes[:, o] < reject_fraction * chance[:, o])
+        if colors is not None:
+            rejected &= np.linalg.norm(colors - np.median(colors[own], 0), axis=1) > color_tol
         cand = np.nonzero(free & ~rejected)[0]
         if not len(cand):
             continue
@@ -474,9 +525,20 @@ def main():
         t2 = time.time()
         scales = np.exp(gs[1]).max(1)
         before = np.bincount(labels[labels >= 0], minlength=len(roots))
+        labels, dropped = dissolve_blobs(means, labels)
+        if dropped:
+            log(f'Returned {len(dropped)} objects wider than 0.6 units to the room: {dropped}')
         labels, added = grow(means, scales, labels, votes, chance, args.min_splats)
         log(f'Grew objects in {time.time() - t2:.0f} s: ' + ', '.join(
             f'{g}: {before[g]}+{n}' for g, n in sorted(added.items())))
+        groups = merge_touching(means, labels, len(roots), args.min_splats)
+        remap = np.full(len(roots) + 1, -1, np.int32)
+        for new, group in enumerate(groups):
+            remap[group] = new
+        labels = np.where(labels >= 0, remap[labels], -1).astype(np.int32)
+        merged_tracks = {new: [t for g in group for t in merged_tracks[roots[g]]] for new, group in enumerate(groups)}
+        roots = list(range(len(groups)))
+        log(f'{len(groups)} objects after merging pieces of the same thing')
     del votes, chance
 
     out.mkdir(parents=True, exist_ok=True)
