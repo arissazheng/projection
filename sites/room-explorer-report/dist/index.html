@@ -166,11 +166,11 @@
         <div class="explanation-grid stitch-explanation">
           <article>
             <h3>Small details connected the clips</h3>
-            <p>The kitchen clip caught glimpses of the same living-room wall art and flooring that the other clip saw up close. In a replay using every fourth saved frame, the strongest cross-clip pair had 30 feature matches that agreed geometrically.</p>
+            <p>The kitchen clip caught glimpses of the same living-room wall art and flooring that the other clip saw up close. A full alignment replay again registered all 320 frames. The final reconstruction retained just three 3D feature points observed in both recordings.</p>
           </article>
           <article>
             <h3>The shared points fixed the relative orientation</h3>
-            <p>COLMAP used those matches to estimate camera positions and rotations in a common 3D frame. Room Explorer then used the typical camera down direction to level the scene, with the first camera setting the forward direction. Brush trained one model from the aligned views, so you can walk from the kitchen into the living room.</p>
+            <p>Cross-clip matches linked the cameras so COLMAP could estimate their positions and rotations in a common 3D frame. Room Explorer then used the typical camera down direction to level the scene, with the first camera setting the forward direction. Brush trained one model from the aligned views, so you can walk from the kitchen into the living room.</p>
           </article>
         </div>
       </div>
