@@ -277,12 +277,15 @@ def dissolve_blobs(means, labels, max_box=0.6):
             dropped.append(int(o))
     return labels, dropped
 
-def merge_touching(means, labels, k, min_splats, touch=0.01, share=0.3):
+def merge_touching(means, labels, k, min_splats, touch=0.01, share=0.3, crumb=0.25):
     """Group objects that are one thing found twice (often under different prompts).
 
     Two objects merge when their boxes overlap and over `share` of the smaller one's
-    splats lie within `touch` of the other's. Objects left with fewer than min_splats
-    splats are dropped. Returns the kept groups as lists of object indices.
+    splats lie within `touch` of the other's. A crumb (under `crumb` of the other's size)
+    joins only the one object it touches most, so it cannot chain two neighbours together
+    (a stray piece touching both the rice bag and the box in front of it). Objects left
+    with fewer than min_splats splats are dropped. Returns the kept groups as lists of
+    object indices.
     """
     from scipy.spatial import cKDTree
     sizes = np.bincount(labels[labels >= 0], minlength=k)
@@ -290,6 +293,7 @@ def merge_touching(means, labels, k, min_splats, touch=0.01, share=0.3):
     boxes = {o: robust_box(means[labels == o]) for o in keep}
     trees = {o: cKDTree(means[labels == o]) for o in keep}
     uf = UnionFind()
+    best_host = {}  # crumb -> (touch share, object it joins)
     for i, a in enumerate(keep):
         uf.find(a)
         for b in keep[i + 1:]:
@@ -297,8 +301,15 @@ def merge_touching(means, labels, k, min_splats, touch=0.01, share=0.3):
                 continue
             small, big = (a, b) if sizes[a] < sizes[b] else (b, a)
             d, _ = trees[big].query(trees[small].data, distance_upper_bound=touch)
-            if np.isfinite(d).mean() > share:
+            touching = np.isfinite(d).mean()
+            if touching <= share:
+                continue
+            if sizes[small] < crumb * sizes[big]:
+                best_host[small] = max(best_host.get(small, (0, None)), (touching, big))
+            else:
                 uf.union(a, b)
+    for small, (_, big) in best_host.items():
+        uf.union(small, big)
     groups = {}
     for o in keep:
         groups.setdefault(uf.find(o), []).append(o)
@@ -441,6 +452,100 @@ def fill_columns(means, labels, flat, strict, n, min_splats, base_gap=0.004, cla
         idx = idx[in_footprint(means[idx], footprint(pts))]
         labels[idx] = o
         filled[o] = len(idx)
+    return labels, filled
+
+
+def fill_flat_holes(means, colors, labels, n, votes=None, chance=None, max_height=0.08, cell=0.01,
+                    band=0.01, ring=0.05, min_outline=400, min_holes=0.3, reach=0.3, step=0.015,
+                    spread=1.0, edge=3, close=6, voted=0.5):
+    """Fill the holes in thin flat objects (mats, rugs).
+
+    SAM 3 often misses strips of a mat lying on the floor, so it moves with holes, or
+    splitting cuts it there and the cut-off piece goes back to the room. For each object
+    under max_height thick:
+    - take back unlabeled splats at its height nearby that its own views put in it;
+    then, only for a wide outline with many holes (a mat, not a knife or plate):
+    - close its floor-plan outline and take every unlabeled splat inside it at its height,
+      except along the edge, where the outline may reach onto the floor and colour decides
+      (a splat's base colour is a poor guide inside: many with a floor-coloured base still
+      render as the mat);
+    - spread over touching splats outside it whose colour is nearer the mat's than the
+      floor's just around it.
+    The PLY convention is +y down.
+    """
+    from scipy import ndimage
+    from scipy.spatial import cKDTree
+    labels = labels.copy()
+    filled = {}
+    for o in range(n):
+        own = labels == o
+        if own.sum() < 100:
+            continue
+        pts = means[own]
+        top, bottom = np.percentile(pts[:, 1], [2, 98])
+        if bottom - top > max_height:
+            continue
+        if votes is not None:
+            # Splitting can cut a mat where SAM 3 missed a strip of it, and the cut-off piece
+            # goes back to the room: take back the splats nearby that its own views put in it.
+            column = int(np.argmax(votes[own].sum(0)))
+            near = (labels < 0) & (means[:, 1] >= top - band) & (means[:, 1] <= bottom + band) & \
+                   (np.abs(means[:, 0] - pts[:, 0].mean()) < np.ptp(pts[:, 0]) / 2 + reach) & \
+                   (np.abs(means[:, 2] - pts[:, 2].mean()) < np.ptp(pts[:, 2]) / 2 + reach)
+            back = np.nonzero(near & (votes[:, column] >= 3) & (votes[:, column] >= voted * chance[:, column]))[0]
+            labels[back] = o
+            own = labels == o
+            pts = means[own]
+        x0, z0 = pts[:, 0].min() - 4 * cell - close * cell, pts[:, 2].min() - 4 * cell - close * cell
+        grid = lambda q: (np.floor((q[:, 0] - x0) / cell).astype(int), np.floor((q[:, 2] - z0) / cell).astype(int))
+        gx, gz = grid(pts)
+        shape = (gx.max() + 5 + close, gz.max() + 5 + close)
+        occupied = np.zeros(shape, bool)
+        occupied[gx, gz] = True
+        outline = ndimage.binary_fill_holes(ndimage.binary_closing(occupied, iterations=close))
+        if outline.sum() < min_outline or 1 - occupied.sum() / outline.sum() < min_holes:
+            continue
+        outside = ndimage.binary_dilation(outline, iterations=int(ring / cell)) & ~outline
+        near = (labels < 0) & (means[:, 1] >= top - band) & (means[:, 1] <= bottom + band)
+        idx = np.nonzero(near)[0]
+        ix, iz = grid(means[idx])
+        inside_grid = (ix >= 0) & (iz >= 0) & (ix < shape[0]) & (iz < shape[1])
+        idx, ix, iz = idx[inside_grid], ix[inside_grid], iz[inside_grid]
+        ring_idx = idx[outside[ix, iz]]
+        hole_idx = idx[outline[ix, iz]]
+        if not len(hole_idx) or len(ring_idx) < 20:
+            continue
+        mine, floor = np.median(colors[own], 0), np.median(colors[ring_idx], 0)
+        if np.linalg.norm(mine - floor) < 0.15:
+            continue  # the same colour as the floor around it: colour cannot tell them apart
+        like = lambda i: np.linalg.norm(colors[i] - mine, axis=1) < np.linalg.norm(colors[i] - floor, axis=1)
+        # Inside the mat nothing else was filmed, so all of it at mat height is mat; along the
+        # edge the outline may reach onto the floor, so there go by colour.
+        interior = ndimage.binary_erosion(outline, iterations=edge)
+        hx, hz = grid(means[hole_idx])
+        deep = interior[hx, hz]
+        take = np.concatenate([hole_idx[deep], hole_idx[~deep][like(hole_idx[~deep])]])
+        labels[take] = o
+        # SAM 3 often outlines only part of a mat. Spread from it over touching splats at its
+        # height that look like it rather than the floor, up to `spread` times its size.
+        box = (np.abs(means[:, 0] - pts[:, 0].mean()) < np.ptp(pts[:, 0]) / 2 + reach) & \
+              (np.abs(means[:, 2] - pts[:, 2].mean()) < np.ptp(pts[:, 2]) / 2 + reach) & \
+              (labels < 0) & (means[:, 1] >= top - band) & (means[:, 1] <= bottom + band)
+        cand = np.nonzero(box)[0]
+        cand = cand[like(cand)]
+        if len(cand):
+            tree = cKDTree(means[cand])
+            seen = np.zeros(len(cand), bool)
+            frontier = np.nonzero(labels == o)[0]
+            budget = int(spread * own.sum())
+            while len(frontier) and seen.sum() < budget:
+                hits = np.unique(np.array([j for near in tree.query_ball_point(means[frontier], step) for j in near], dtype=int))
+                hits = hits[~seen[hits]]
+                seen[hits] = True
+                frontier = cand[hits]
+            labels[cand[seen]] = o
+            take = np.concatenate([take, cand[seen]])
+        filled[o] = len(take)
     return labels, filled
 
 
@@ -812,6 +917,9 @@ def main():
         _, first_names = name_parts(labels, parent, votes, chance, names)
         labels, parent = merge_stacked(means, labels, parent, first_names)
         columns, part_names = name_parts(labels, parent, votes, chance, names)
+        labels, patched = fill_flat_holes(means, colors, labels, len(parent), votes, chance)
+        if patched:
+            log('Filled the holes in flat objects: ' + ', '.join(f'{part_names[g]}: +{n}' for g, n in sorted(patched.items())))
         primary = {i: list(merged_tracks[roots[cols[0]]]) for i, cols in enumerate(columns)}
         merged_tracks = {i: [t for c in cols for t in merged_tracks[roots[c]]] for i, cols in enumerate(columns)}
         chosen = dict(enumerate(part_names))
