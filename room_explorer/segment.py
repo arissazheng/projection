@@ -264,8 +264,9 @@ def dissolve_blobs(means, labels, max_box=0.6):
 
     Tracks of different prompts that overlap in 2D are chained together, and a chain can
     span several appliances along a counter. Such an object is not one movable thing, and
-    dragging it moves scattered pieces of its neighbours. Their splats return to the room,
-    so the real objects can grow into them.
+    dragging it moves scattered pieces of its neighbours. Its splats return to the room;
+    fill_columns lets the real objects take back the ones inside their own outline.
+    Returns (labels, ids of dissolved objects).
     """
     labels = labels.copy()
     dropped = []
@@ -275,7 +276,6 @@ def dissolve_blobs(means, labels, max_box=0.6):
             labels[labels == o] = -1
             dropped.append(int(o))
     return labels, dropped
-
 
 def merge_touching(means, labels, k, min_splats, touch=0.01, share=0.3):
     """Group objects that are one thing found twice (often under different prompts).
@@ -338,19 +338,27 @@ def find_planes(means, n_planes=14, tol=0.008, iters=600, sample=300_000, min_sh
     return planes
 
 
-def flat_surface(means, planes, tol=0.008, radius=0.04, min_neighbors=25):
-    """Mask of splats that lie on one of the planes inside a densely filled patch of it.
+def flat_surface(means, planes, tol=0.008, radius=0.03, min_neighbors=25, share=0.7):
+    """Masks (loose, strict) of splats on the room's flat surfaces.
 
-    An object that merely crosses a plane has few neighbours on it; a counter or wall has many.
+    loose: on a plane inside a densely filled patch of it. This also catches the parts of
+    objects pressed against a wall, so it is what open-ended growth must never enter.
+    strict: loose, and most of the neighbourhood is that plane. A row of bottles on the
+    backsplash has most of its neighbours off the wall, so it is not strictly flat.
     """
     from scipy.spatial import cKDTree
+    everything = cKDTree(means)
     flat = np.zeros(len(means), bool)
+    strict = np.zeros(len(means), bool)
     for normal, offset in planes:
         near = np.nonzero(np.abs(means @ normal + offset) < tol)[0]
-        if len(near):
-            tree = cKDTree(means[near])
-            flat[near[tree.query_ball_point(means[near], radius, return_length=True) >= min_neighbors]] = True
-    return flat
+        if not len(near):
+            continue
+        on_plane = cKDTree(means[near]).query_ball_point(means[near], radius, return_length=True)
+        around = everything.query_ball_point(means[near], radius, return_length=True)
+        flat[near[on_plane >= min_neighbors]] = True
+        strict[near[(on_plane >= min_neighbors) & (on_plane >= share * around)]] = True
+    return flat, strict
 
 
 def strip_surface(means, colors, labels, flat, radius=0.03, color_tol=0.08):
@@ -371,6 +379,69 @@ def strip_surface(means, colors, labels, flat, radius=0.03, color_tol=0.08):
         if len(near) >= 5 and np.linalg.norm(colors[i] - np.median(colors[surface[near]], 0)) < color_tol:
             labels[i] = -1
     return labels
+
+
+def footprint(points, cell=0.01, dilate=1):
+    """Set of floor-plan (x, z) grid cells an object covers, grown by `dilate` cells."""
+    ix = np.floor(points[:, 0] / cell).astype(np.int64)
+    iz = np.floor(points[:, 2] / cell).astype(np.int64)
+    steps = np.arange(-dilate, dilate + 1)
+    cells = (ix[:, None, None] + steps[:, None]) * 1_000_003 + (iz[:, None, None] + steps[None, :])
+    return np.unique(cells)
+
+
+def in_footprint(points, cells, cell=0.01):
+    keys = np.floor(points[:, 0] / cell).astype(np.int64) * 1_000_003 + np.floor(points[:, 2] / cell).astype(np.int64)
+    return np.isin(keys, cells)
+
+
+def support_level(means, flat, pts, reach=0.3):
+    """y of the flat surface right under an object (+y down), or None if there is none within reach."""
+    bottom = np.percentile(pts[:, 1], 98)
+    near = flat & np.all(np.abs(means[:, [0, 2]] - pts[:, [0, 2]].mean(0)) < 0.3, 1)
+    near &= (means[:, 1] > bottom - 0.01) & (means[:, 1] < bottom + reach)
+    idx = np.nonzero(near)[0]
+    idx = idx[in_footprint(means[idx], footprint(pts))]
+    return float(np.percentile(means[idx, 1], 10)) if len(idx) >= 20 else None
+
+
+def fill_columns(means, labels, flat, strict, n, min_splats, base_gap=0.004, claimed=None, names=None,
+                 votes=None, chance=None, reject_fraction=0.2):
+    """Give each object the unlabeled splats under it inside its own floor-plan footprint,
+    down to just above the surface it stands on.
+
+    When SAM 3 only outlined the top of a bottle, voting labels the top and the rest of
+    the bottle stays in the room. Whatever sits in the same footprint between the counter
+    and that top can only be the rest of the object. At its own height the footprint also
+    reaches the wall right behind it, so there it only takes splats that an object of the
+    same name had claimed before being dissolved as a chain (claimed: object index per
+    splat, names: name per object), and that this object's own views did not clearly show
+    outside its mask (visible with it at least 3 times, inside under reject_fraction of them).
+    """
+    labels = labels.copy()
+    filled = {}
+    for o in range(n):
+        own = np.nonzero(labels == o)[0]
+        if len(own) < min_splats:
+            continue
+        pts = means[own]
+        support = support_level(means, flat, pts)
+        if support is None:
+            continue
+        top, bottom = np.percentile(pts[:, 1], [2, 98])
+        free = (labels < 0) & ~strict & (means[:, 1] > bottom) & (means[:, 1] < support - base_gap)
+        if claimed is not None:
+            same = np.array([names[c] == names[o] for c in range(len(names))] + [False])
+            reclaim = (labels < 0) & same[claimed] & ~strict & (means[:, 1] >= top) & (means[:, 1] <= bottom)
+            if votes is not None:
+                reclaim &= ~((chance[:, o] >= 3) & (votes[:, o] < reject_fraction * chance[:, o]))
+            free |= reclaim
+        free &= np.all(np.abs(means[:, [0, 2]] - pts[:, [0, 2]].mean(0)) < 0.5, 1)
+        idx = np.nonzero(free)[0]
+        idx = idx[in_footprint(means[idx], footprint(pts))]
+        labels[idx] = o
+        filled[o] = len(idx)
+    return labels, filled
 
 
 def grow(means, scales, labels, votes, chance, min_splats, flat=None, radius=0.012, pad=0.3, max_box=0.5,
@@ -401,7 +472,7 @@ def grow(means, scales, labels, votes, chance, min_splats, flat=None, radius=0.0
         # pad by the largest side on every axis: a box fit to the faces the camera saw can be
         # thin along the axis it never looked down (an object against a wall).
         blo, bhi = lo - (size.max() * pad + r), hi + (size.max() * pad + r)
-        bhi[1] = hi[1] - base_gap  # never below the object's base (the surface it rests on)
+        bhi[1] = hi[1] - base_gap  # never below the object's base (fill_columns handles a missing bottom)
         free = (labels < 0) & np.all((means >= blo) & (means <= bhi), 1)
         if flat is not None:
             free &= ~flat
@@ -464,6 +535,43 @@ def split_parts(means, labels, n, gap=0.02, min_part=300, part_share=0.25, attac
     return out, parent
 
 
+def merge_stacked(means, labels, parent, names=None, touch=0.015, share=0.6, name_share=0.3):
+    """Merge touching pieces that are one object.
+
+    SAM 3 sometimes outlines the top of a bottle or the front of a roll as one thing and
+    the rest as another. Touching pieces merge when one lies mostly inside the other's
+    floor-plan footprint, or a third of it when both got the same name
+    (side by side, like two bottles in a row, they share much less).
+    Returns (labels, parent) renumbered.
+    """
+    from scipy.spatial import cKDTree
+    n = len(parent)
+    sizes = np.bincount(labels[labels >= 0], minlength=n)
+    cells = {i: footprint(means[labels == i], dilate=0) for i in range(n) if sizes[i]}
+    trees = {i: cKDTree(means[labels == i]) for i in cells}
+    uf = UnionFind()
+    for a in cells:
+        uf.find(a)
+        for b in cells:
+            if b <= a:
+                continue
+            small, big = (a, b) if sizes[a] < sizes[b] else (b, a)
+            same_name = names is not None and names[a] == names[b]
+            if np.isin(cells[small], cells[big]).mean() < (name_share if same_name else share):
+                continue
+            if trees[big].query(trees[small].data, distance_upper_bound=touch)[0].min() < touch:
+                uf.union(a, b)
+    groups = {}
+    for i in cells:
+        groups.setdefault(uf.find(i), []).append(i)
+    remap = np.full(n + 1, -1, np.int32)
+    new_parent = []
+    for new, group in enumerate(sorted(groups.values())):
+        remap[group] = new
+        new_parent.append(parent[max(group, key=lambda i: sizes[i])])
+    return np.where(labels >= 0, remap[labels], -1).astype(np.int32), new_parent
+
+
 def name_parts(labels, parent, votes, chance, names, top=3):
     """Pick each object's detections and label from the votes of its own splats.
 
@@ -472,10 +580,13 @@ def name_parts(labels, parent, votes, chance, names, top=3):
     name, the second takes its next detection whose mask held it at least half the time.
     Returns (columns per object, label per object).
     """
-    columns, label_of, used = [], [], {}
-    for i, p in enumerate(parent):
+    totals = [votes[labels == i].sum(0, dtype=np.int64) for i in range(len(parent))]
+    columns, label_of, used = [None] * len(parent), [None] * len(parent), {}
+    # the piece with the strongest claim on a name takes it first
+    for i in sorted(range(len(parent)), key=lambda i: -totals[i].max()):
+        p = parent[i]
         mask = labels == i
-        total = votes[mask].sum(0, dtype=np.int64)
+        total = totals[i]
         cols = [int(c) for c in np.argsort(-total)[:top] if total[c] > 0.1 * total.max()]
         counts = {}
         for c in cols:
@@ -491,8 +602,8 @@ def name_parts(labels, parent, votes, chance, names, top=3):
             if ratio and max(ratio.values()) >= 0.5:
                 label = max(ratio, key=ratio.get)
         taken.add(label)
-        columns.append(cols)
-        label_of.append(label)
+        columns[i] = cols
+        label_of[i] = label
     return columns, label_of
 
 
@@ -674,12 +785,22 @@ def main():
         for root in roots:
             best_track = max(merged_tracks[root], key=lambda track: tracks[track]['score'])
             names.append(tracks[best_track]['prompt'])
+        claimed = labels.copy()  # -1 indexes the trailing False in fill_columns
         labels, dropped = dissolve_blobs(means, labels)
         if dropped:
             log(f'Returned {len(dropped)} objects wider than 0.6 units to the room: {dropped}')
-        flat = flat_surface(means, find_planes(means[labels < 0]))
+        flat, strict = flat_surface(means, find_planes(means[labels < 0]))
         labels = strip_surface(means, colors, labels, flat)
+        filled = {}
+        for _ in range(4):  # an object's outline grows as it takes back its pieces; look again
+            labels, more = fill_columns(means, labels, flat, strict, len(roots), args.min_splats,
+                                        claimed=claimed, names=names, votes=votes, chance=chance)
+            for g, count in more.items():
+                filled[g] = filled.get(g, 0) + count
+            if not sum(more.values()):
+                break
         labels, added = grow(means, scales, labels, votes, chance, args.min_splats, flat=flat)
+        added = {g: added.get(g, 0) + filled.get(g, 0) for g in set(added) | set(filled)}
         log(f'Grew objects in {time.time() - t2:.0f} s ({flat.mean():.0%} of splats on flat room surfaces): '
             + ', '.join(f'{g}: +{n}' for g, n in sorted(added.items())))
         groups = merge_touching(means, labels, len(roots), args.min_splats)
@@ -688,6 +809,8 @@ def main():
             remap[group] = new
         labels = np.where(labels >= 0, remap[labels], -1).astype(np.int32)
         labels, parent = split_parts(means, labels, len(groups))
+        _, first_names = name_parts(labels, parent, votes, chance, names)
+        labels, parent = merge_stacked(means, labels, parent, first_names)
         columns, part_names = name_parts(labels, parent, votes, chance, names)
         primary = {i: list(merged_tracks[roots[cols[0]]]) for i, cols in enumerate(columns)}
         merged_tracks = {i: [t for c in cols for t in merged_tracks[roots[c]]] for i, cols in enumerate(columns)}
