@@ -1,0 +1,32 @@
+    <section id="landing" aria-labelledby="landing-title">
+      <header class="site-bar">
+        <div class="page-width site-bar-inner">
+          <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Room Explorer</a>
+          <a class="source-link" href="https://github.com/arissazheng/projection">Source code</a>
+        </div>
+      </header>
+      <div class="page-width landing-content">
+        <div class="room-picker">
+          <h1 id="landing-title">Explore a room.</h1>
+          <p class="landing-lede">Step inside real spaces reconstructed from phone footage.</p>
+          <nav aria-label="Saved rooms">
+            <ul id="room-list" class="room-list"></ul>
+          </nav>
+          <p id="landing-status" role="status">Loading rooms…</p>
+          <ul id="builds" aria-label="Room builds" aria-live="polite" hidden></ul>
+          <button id="import-button" type="button" hidden>Upload capture</button>
+        </div>
+        <article class="room-entry" aria-labelledby="room-title">
+          <div id="preview-frame" class="room-preview">
+            <img id="room-preview" alt="" hidden>
+          </div>
+          <div class="entry-footer">
+            <div>
+              <h2 id="room-title">Andy's Kitchen</h2>
+              <p id="room-meta"></p>
+            </div>
+            <button id="enter-room" class="primary" type="button" disabled>Enter room <span aria-hidden="true">↗</span></button>
+          </div>
+        </article>
+      </div>
+    </section>
