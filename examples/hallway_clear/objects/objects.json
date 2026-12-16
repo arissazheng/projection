@@ -1,0 +1,65 @@
+{
+ "scene": "scene.ply",
+ "units": "scene units (camera path ~3 units; not meters)",
+ "prompts": [
+  "water bottle",
+  "bottle"
+ ],
+ "settings": {
+  "work": null,
+  "patch_surfaces": false,
+  "min_score": 0.5,
+  "min_frames": 3,
+  "min_views": 3,
+  "min_fraction": 0.5,
+  "min_splats": 100,
+  "depth_tol": 0.05,
+  "max_area_frac": 0.35,
+  "contain": 0.7,
+  "no_cache": false,
+  "window": 24,
+  "overlap": 6,
+  "precision": "float16"
+ },
+ "objects": [
+  {
+   "id": 0,
+   "label": "bottle",
+   "prompts": [
+    "bottle",
+    "water bottle"
+   ],
+   "score": 0.969,
+   "splats": 4813,
+   "center": [
+    -0.5630000233650208,
+    0.3343000113964081,
+    1.0400999784469604
+   ],
+   "box_min": [
+    -0.5741999745368958,
+    0.29440000653266907,
+    1.0271999835968018
+   ],
+   "box_max": [
+    -0.551800012588501,
+    0.3741999864578247,
+    1.0529999732971191
+   ],
+   "frames_seen": 173,
+   "best_frame_index": 357,
+   "ply": "object_00_bottle.ply",
+   "sam3_track_ids": [
+    1600001,
+    1600000,
+    1700001,
+    1700000,
+    1800000,
+    1800001,
+    1900001,
+    1500000,
+    1900000
+   ]
+  }
+ ]
+}
