@@ -524,3 +524,7 @@ input::file-selector-button {
   .viewer-room { flex: 1 1 100%; }
   .viewer-actions { justify-content: flex-start; flex: 1 1 auto; }
 }
+
+.object-overlays { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.object-outline { fill: none; stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; }
+.object-shadow { fill: #090909; opacity: .21; }

@@ -12,12 +12,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
 
-from flask import Flask, abort, jsonify, redirect, request, send_from_directory, url_for
+from flask import Flask, Response, abort, jsonify, redirect, request, send_from_directory, url_for
 
-from .bundled_rooms import BUNDLED_ROOMS, ROOM_PREVIEW, is_ply, object_scene_available
+from .bundled_rooms import (BUNDLED_ROOMS, CAPTURE_FILE, OBJECT_MANIFEST, ROOM_PREVIEW, SCENE_MODEL, SCENE_SETTINGS,
+                            is_ply, object_background, object_names, object_scene_available)
+from .capture_quality import public_grade
 from .reconstruction import (DEFAULT_STEPS, REPO, TOOLS, VIDEO_EXTENSIONS, WORKSPACE, input_kind, reconstruct,
                              reconstruct_with_clips, save_frames)
-from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_FILLED, write_viewer_settings
+from .scene_format import OBJECT_BACKGROUND, OBJECT_BACKGROUND_CLEAN, OBJECT_BACKGROUND_FILLED, write_viewer_settings
+from .site_shell import render_shell
 
 
 JOBS = WORKSPACE / 'scenes'
@@ -39,9 +42,9 @@ def bundled_result(scene_id: str) -> Path | None:
         if ((local / 'status.json').is_file() and (local / FRAMES).is_dir()
                 and is_ply(local / 'result' / 'scene.ply')):
             return None
-        result = EXAMPLES / BUNDLED_ROOMS[scene_id][0]
-        if (result / 'settings.json').is_file() and (
-            is_ply(result / 'scene.ply') or object_scene_available(result)
+        result = EXAMPLES / BUNDLED_ROOMS[scene_id].folder
+        if (result / SCENE_SETTINGS).is_file() and (
+            is_ply(result / SCENE_MODEL) or object_scene_available(result)
         ):
             return result
     return None
@@ -78,30 +81,26 @@ def publish_scene(scene: Path, base: dict, result: Path, camera: dict, registere
 def import_scene(source: Path) -> str:
     """Register a portable room export in the local scene library."""
     source = source.resolve()
-    model = source / 'scene.ply'
-    settings = source / 'settings.json'
+    model = source / SCENE_MODEL
+    settings = source / SCENE_SETTINGS
     if not is_ply(model) or not settings.is_file():
         raise ValueError('Choose an export folder containing scene.ply and settings.json.')
     if not isinstance(json.loads(settings.read_text(encoding='utf-8')), dict):
         raise ValueError('settings.json must contain an object.')
 
     objects = source / 'objects'
-    manifest = objects / 'objects.json'
+    manifest = objects / OBJECT_MANIFEST
     files = []
     if manifest.is_file():
-        try:
-            entries = json.loads(manifest.read_text(encoding='utf-8'))['objects']
-            names = [entry['ply'] for entry in entries]
-        except (KeyError, TypeError) as error:
-            raise ValueError('objects.json must list the PLY file for each object.') from error
-        if (objects / OBJECT_BACKGROUND_FILLED).exists():
-            names.append(OBJECT_BACKGROUND_FILLED)
+        names = object_names(manifest)
+        names.extend(name for name in (OBJECT_BACKGROUND_FILLED, OBJECT_BACKGROUND_CLEAN)
+                     if (objects / name).exists())
         for name in [OBJECT_BACKGROUND, *names]:
-            if not isinstance(name, str) or Path(name).name != name or not name.endswith('.ply'):
-                raise ValueError('Object filenames must be PLY files inside the objects folder.')
             if not is_ply(objects / name):
                 raise ValueError(f'Missing or invalid object asset: {name}')
             files.append(objects / name)
+    metadata = source / CAPTURE_FILE
+    grade = public_grade(json.loads(metadata.read_text(encoding='utf-8'))) if metadata.is_file() else None
 
     JOBS.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=JOBS, prefix='.import-') as temporary:
@@ -109,8 +108,9 @@ def import_scene(source: Path) -> str:
         result.mkdir()
         shutil.copy2(model, result)
         shutil.copy2(settings, result)
-        if (preview := source / ROOM_PREVIEW).is_file():
-            shutil.copy2(preview, result)
+        for name in (ROOM_PREVIEW, CAPTURE_FILE):
+            if (source / name).is_file():
+                shutil.copy2(source / name, result)
         if files:
             destination = result / 'objects'
             destination.mkdir()
@@ -119,13 +119,19 @@ def import_scene(source: Path) -> str:
                 shutil.copy2(path, destination)
         scene, base = create_scene(source.name)
         result.rename(scene / 'result')
-        write_status(scene, {**base, 'state': 'ready', 'message': 'Imported room'})
+        status = {**base, 'state': 'ready', 'message': 'Imported room'}
+        if grade is not None:
+            status['quality'] = grade
+        write_status(scene, status)
     return scene.name
 
 
 def run_scene(scene: Path, base: dict, paths: list[Path], steps: int,
               clips: list[Path] | None = None, source: Path | list[Path] | None = None) -> None:
     """Build a room from an upload, or, with clips, rebuild an existing room from its source plus the clips."""
+    def on_quality(quality: dict) -> None:
+        base['quality'] = public_grade(quality)
+
     def report(state: str, message: str) -> None:
         write_status(scene, {**base, 'state': state, 'message': message})
 
@@ -136,16 +142,16 @@ def run_scene(scene: Path, base: dict, paths: list[Path], steps: int,
             if clips:
                 kind = 'captures'
                 camera, registered, count = reconstruct_with_clips(
-                    source, clips, work / 'dataset', result, steps, report)
+                    source, clips, work / 'dataset', result, steps, report, on_quality)
             else:
                 kind = input_kind(paths)
-                camera, registered, count = reconstruct(paths, work / 'dataset', result, steps, report)
-            publish_scene(scene, base, result, camera, registered, count)
+                camera, registered, count = reconstruct(paths, work / 'dataset', result, steps, report, on_quality)
             # Keep the frames so more clips can be added to this room later.
             try:
                 save_frames(work / 'dataset', kind, scene / FRAMES)
             except OSError:
                 LOG.exception('Could not keep the frames of %s', scene.name)
+            publish_scene(scene, base, result, camera, registered, count)
     except ValueError as error:
         report('failed', str(error))
     except Exception:
@@ -159,15 +165,16 @@ def create_app(steps: int) -> Flask:
     worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix='room-reconstruction')
     active: set[str] = set()
 
-    def add_preview(status: dict, result: Path) -> dict:
-        if (result / ROOM_PREVIEW).is_file():
-            status['preview'] = url_for('room_files', scene_id=status['id'], filename=ROOM_PREVIEW)
+    def add_viewer_assets(status: dict, result: Path) -> dict:
+        for key, name in [('preview', ROOM_PREVIEW), ('capture', CAPTURE_FILE)]:
+            if (result / name).is_file():
+                status[key] = url_for('room_files', scene_id=status['id'], filename=name)
         return status
 
     def scene_status(scene: Path) -> dict:
         status = json.loads((scene / 'status.json').read_text(encoding='utf-8'))
         if scene.name in BUNDLED_ROOMS:
-            status['title'] = BUNDLED_ROOMS[scene.name][1]
+            status['title'] = BUNDLED_ROOMS[scene.name].title
         if status['state'] in ACTIVE_STATES and scene.name not in active:
             status.update(state='failed', message='Processing was interrupted. Import the capture again.')
         if status['state'] == 'ready':
@@ -179,12 +186,12 @@ def create_app(steps: int) -> Flask:
                 status['hasFrames'] = has_frames
             if object_scene_available(result):
                 status['objects'] = True
-            add_preview(status, result)
+            add_viewer_assets(status, result)
         return status
 
     @app.get('/')
     def home():
-        return send_from_directory(VIEWER, 'index.html')
+        return Response(render_shell(VIEWER), mimetype='text/html')
 
     @app.get('/api/scenes')
     def list_scenes():
@@ -192,18 +199,20 @@ def create_app(steps: int) -> Flask:
         bundled = {
             scene_id: result for scene_id in BUNDLED_ROOMS if (result := bundled_result(scene_id))
         }
-        scenes = [
+        shared = [
+            add_viewer_assets({
+                'id': scene_id, 'title': BUNDLED_ROOMS[scene_id].title, 'state': 'ready',
+                'url': url_for('open_scene', scene_id=scene_id),
+                'objects': object_scene_available(result),
+            }, result)
+            for scene_id, result in bundled.items()
+        ]
+        imported = [
             scene_status(path.parent) for path in JOBS.glob('*/status.json')
             if path.parent.name not in bundled
         ]
-        scenes.sort(key=lambda status: status['createdAt'], reverse=True)
-        for scene_id, result in bundled.items():
-            scenes.append(add_preview({
-                'id': scene_id, 'title': BUNDLED_ROOMS[scene_id][1], 'state': 'ready',
-                'url': url_for('open_scene', scene_id=scene_id),
-                'objects': object_scene_available(result),
-            }, result))
-        return jsonify(scenes)
+        imported.sort(key=lambda status: status['createdAt'], reverse=True)
+        return jsonify(shared + imported)
 
     def same_origin() -> None:
         origin = request.headers.get('Origin')
@@ -328,24 +337,23 @@ def create_app(steps: int) -> Flask:
     @app.get('/room/<scene_id>')
     def open_scene(scene_id):
         scene = room_result(scene_id)
-        if not (is_ply(scene / 'scene.ply') or object_scene_available(scene)):
+        if not (is_ply(scene / SCENE_MODEL) or object_scene_available(scene)):
             abort(404)
         return home()
 
     @app.get('/room/<scene_id>/<filename>')
     def room_files(scene_id, filename):
-        if filename not in {'scene.ply', 'settings.json', ROOM_PREVIEW}:
+        if filename not in {SCENE_MODEL, SCENE_SETTINGS, ROOM_PREVIEW, CAPTURE_FILE}:
             abort(404)
         return send_from_directory(room_result(scene_id), filename)
 
     @app.get('/room/<scene_id>/objects/<filename>')
     def room_object_files(scene_id, filename):
-        if filename != 'objects.json' and not filename.endswith('.ply'):
+        if filename != OBJECT_MANIFEST and not filename.endswith('.ply'):
             abort(404)
         objects = room_result(scene_id) / 'objects'
-        # Prefer the hole-filled background (room_explorer.fill_holes) when it has been made.
-        if filename == OBJECT_BACKGROUND and is_ply(objects / OBJECT_BACKGROUND_FILLED):
-            filename = OBJECT_BACKGROUND_FILLED
+        if filename == OBJECT_BACKGROUND and (background := object_background(objects)):
+            filename = background.name
         return send_from_directory(objects, filename)
 
     @app.get('/splat-viewer/<path:filename>')

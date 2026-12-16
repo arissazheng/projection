@@ -1,0 +1,33 @@
+[
+  {
+    "scene": "scene_0017",
+    "sensor": "kinect",
+    "frames": [64, 32, 128, 192],
+    "annotation_resolution": [512, 288],
+    "table_patch": [[212, 110], [284, 100], [311, 132], [251, 151], [213, 132]],
+    "table_outline": [[0, 0], [489, 1], [299, 288], [0, 288]],
+    "object_labels": {"carton": 64, "bottle": 41, "rat": 53, "drill": 9, "redcup": 8, "pear": 16},
+    "pairs": [
+      {"target": "carton", "move": "bottle", "follows": false, "evidence": "Separate objects with clear table between them in RGB frames 0000 and 0192."},
+      {"target": "rat", "move": "bottle", "follows": false, "evidence": "Separate gray toy and white bottle on green tabletop, with a visible strip of table between in frames 0000 and 0128."},
+      {"target": "rat", "move": "desk", "follows": true, "evidence": "Gray toy lies on tabletop in frames 0000, 0032 and 0128. This is ordinary desk support."},
+      {"target": "drill", "move": "redcup", "follows": null, "evidence": "Apparent overlap in 0064; the reversed view does not resolve load-bearing contact."},
+      {"target": "bottle", "move": "pear", "follows": null, "evidence": "Close visual overlap; the RGB views do not establish what bears the bottle."}
+    ]
+  },
+  {
+    "scene": "scene_0114",
+    "sensor": "realsense",
+    "frames": [0, 64, 128, 192],
+    "annotation_resolution": [512, 288],
+    "table_patch": [[243, 106], [280, 110], [280, 132], [252, 147], [235, 129]],
+    "table_outline": [[0, 0], [512, 0], [512, 257], [0, 269]],
+    "object_labels": {"redcup": 8, "knife": 19, "banana": 6, "ball": 22, "bottle": 62},
+    "pairs": [
+      {"target": "knife", "move": "redcup", "follows": true, "evidence": "Static visual proxy: apparent knife handle runs into the red cup; blade crosses its rim and extends past the table edge in frames 0000 and 0220. This is an expected carry under a small slow edit, not lift-confirmed."},
+      {"target": "ball", "move": "redcup", "follows": false, "evidence": "Ball is visibly separated on the tabletop in frames 0000, 0160 and 0220."},
+      {"target": "ball", "move": "desk", "follows": true, "evidence": "Ball is on the exposed tabletop in frames 0000, 0160 and 0220. This is ordinary desk support."},
+      {"target": "bottle", "move": "banana", "follows": null, "evidence": "Apparent proximity in 0192 and 0220 does not resolve which surfaces carry the bottle."}
+    ]
+  }
+]

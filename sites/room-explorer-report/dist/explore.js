@@ -52,3 +52,15 @@ for (const chapter of document.querySelectorAll('.chapters button')) {
     }
   });
 }
+
+const walkthrough = document.querySelector('#walkthrough-frame');
+for (const link of document.querySelectorAll('[data-walkthrough]')) {
+  link.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    const room = new URL(link.href);
+    room.searchParams.set('embed', '1');
+    walkthrough.src = room.href;
+    walkthrough.focus();
+  });
+}

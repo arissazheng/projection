@@ -6,7 +6,7 @@ Room Explorer is a CS 180 project for making 3D walkthroughs from video or overl
 
 Choose **GitHub Actions** under **Settings → Pages → Build and deployment → Source**. The **Deploy Room Explorer to GitHub Pages** workflow runs on pushes to `main` and can also run from the **Actions** tab.
 
-The project report is the homepage and links to the playable rooms. The hosted viewer includes keyboard and camera controls and movable objects where available. Use the local server to upload captures, rebuild rooms, or record sessions. [Open the project site](https://arissazheng.github.io/projection/)
+The project report embeds the recorded demo and a live walkthrough of all seven shared rooms. The hosted viewer supports gestures, keyboard and mouse, and movable objects where available. Use the local server to upload captures, rebuild rooms, and record sessions. [Open the project site](https://arissazheng.github.io/projection/)
 
 ## Run locally
 
@@ -44,10 +44,20 @@ Finished rooms are saved in `.room-explorer/scenes/`. Start the server with `--s
 After cloning or pulling the repo, use Git LFS to download the shared room assets.
 
 ```bash
-git lfs pull --include="examples/andys_kitchen_interactive/**,examples/arissa_kitchen_6_interactive/**,examples/andys_kitchen_living_room/**"
+git lfs pull --include="examples/**"
 ```
 
-The shared rooms are **Andy's Kitchen**, **Arissa's Kitchen** (37 movable objects, trained on Colab from five captures), and **Andy's Kitchen + Living Room** (one walkthrough built from both captures). Rooms you build or import locally also appear in the picker. You can add more saved rooms from `examples/` to `BUNDLED_ROOMS` in `room_explorer/bundled_rooms.py`.
+| Shared room | Movable objects |
+| --- | ---: |
+| Andy's Kitchen | 5 |
+| Arissa's Kitchen | 37 |
+| Andy's Kitchen + Living Room | — |
+| Hallway | 1 |
+| Andy's Kitchen · Original | — |
+| Arissa's Kitchen · Original | — |
+| Jimmy Segmentation Test | 19 |
+
+Andy's Kitchen + Living Room is a single reconstruction from both captures. Rooms you build or import locally also appear in the picker.
 
 Every movable object has a dot on it; hover a dot to see the object's name.
 
@@ -70,7 +80,7 @@ python3 -m room_explorer.train path/to/room.mov --output .room-explorer/exports/
 python3 -m room_explorer.segment .room-explorer/exports/my-room --prompts "mug, laptop, chair"
 ```
 
-Training writes `scene.ply`, `settings.json`, and the aligned views in `work/`. Segmentation adds an `objects/` folder containing the movable objects and background. The [Colab notebook](notebooks/room_explorer.ipynb) runs the same commands on a GPU runtime and can download the viewer files as a ZIP.
+Training writes `scene.ply`, `settings.json`, capture coverage in `capture.json`, and aligned views in `work/`. Segmentation adds an `objects/` folder containing the movable objects and background. Give the training command several videos to align the captures into one room. You can also pass `--frames path/to/room/frames` to start from saved capture frames. Colab provides a [single-capture notebook](notebooks/room_explorer.ipynb) and a [multi-capture notebook](notebooks/room_explorer_multi_video.ipynb) for training and downloading room exports.
 
 To open a room trained on Colab, unzip the download into a folder that contains `scene.ply`, `settings.json` and (if segmented) `objects/`, then register it and refresh the app.
 
@@ -97,6 +107,8 @@ Pass a single object's PLY to patch one object. Each patch uses the surrounding 
 | `room_explorer/` | Server, reconstruction, CUDA training, segmentation, and scene utilities |
 | `notebooks/` | Optional Colab launcher for the Python commands |
 | `examples/` | Saved scenes, starting cameras, and segmented object assets |
+| [`sites/`](sites/README.md) | Report, embedded viewer, and Pages build |
+| [`research/`](research/README.md) | Evaluation references and archived controls |
 | `setup.sh` | Installs the app locally or into a CUDA environment |
 | `requirements.txt` | Python dependencies shared by local setup and Colab |
 

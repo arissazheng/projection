@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1f7f80">
-  <base href="/">
+  <meta name="theme-color" content="$theme">
+  <base href="$base"$deployment>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Pixelify+Sans:wght@500;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=$fonts&display=swap">
   <title>Room Explorer</title>
   <link rel="stylesheet" href="splat-viewer/index.css">
   <link rel="stylesheet" href="viewer/styles.css">
@@ -15,47 +15,7 @@
 </head>
 <body>
   <main>
-    <section id="landing" aria-labelledby="room-title">
-      <div class="desktop">
-        <div class="window main-window">
-          <div class="title-bar">
-            <span class="title-text">Room Explorer</span>
-            <span class="title-controls" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span>
-          </div>
-          <div class="toolbar">
-            <button id="import-button" type="button">Upload capture…</button>
-            <span class="toolbar-note">Walk in. Look around. Move things.</span>
-          </div>
-          <div class="window-body landing-content">
-            <nav class="rooms-panel" aria-labelledby="rooms-heading">
-              <h2 id="rooms-heading">rooms/</h2>
-              <ul id="room-list" class="room-list"></ul>
-              <ul id="builds" aria-label="Room builds" aria-live="polite" hidden></ul>
-            </nav>
-            <div class="hero">
-              <div id="preview-frame" class="room-preview">
-                <img id="room-preview" alt="" hidden>
-              </div>
-              <div class="hero-copy">
-                <h1 id="room-title">Andy's Kitchen</h1>
-                <p id="room-meta" class="room-meta"></p>
-                <div class="room-intro">
-                  <div id="view-modes" class="entry-actions">
-                    <button id="enter-room" class="primary" type="button" disabled>Enter room ▶</button>
-                  </div>
-                  <p id="landing-status" role="status">Loading rooms…</p>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="status-bar"><span>Ready</span><span>Drag dots or use your hand to move things</span></div>
-        </div>
-      </div>
-      <footer class="taskbar">
-        <span class="task">Room Explorer</span>
-        <span id="clock" class="clock"></span>
-      </footer>
-    </section>
+$picker
 
     <section id="stage" aria-label="Room viewer" data-mode="gestures" hidden>
       <header id="viewer-bar" class="viewer-bar title-bar">
@@ -84,6 +44,7 @@
         <div id="view-status" class="view-status" role="status">Opening room…</div>
 
         <div class="viewer-bottom">
+          <p id="capture-note" class="viewer-notice" hidden></p>
           <p id="viewer-notice" class="viewer-notice" role="status"></p>
           <div id="keyboard-guide" class="keyboard-guide" hidden>
             <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span>

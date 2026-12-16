@@ -1,0 +1,41 @@
+    <section id="landing" aria-labelledby="room-title">
+      <div class="desktop">
+        <div class="window main-window">
+          <div class="title-bar">
+            <span class="title-text">Room Explorer</span>
+            <span class="title-controls" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span>
+          </div>
+          <div class="toolbar">
+            <button id="import-button" type="button">Upload capture…</button>
+            <span class="toolbar-note">Walk in. Look around. Move things.</span>
+          </div>
+          <div class="window-body landing-content">
+            <nav class="rooms-panel" aria-labelledby="rooms-heading">
+              <h2 id="rooms-heading">rooms/</h2>
+              <ul id="room-list" class="room-list"></ul>
+              <ul id="builds" aria-label="Room builds" aria-live="polite" hidden></ul>
+            </nav>
+            <div class="hero">
+              <div id="preview-frame" class="room-preview">
+                <img id="room-preview" alt="" hidden>
+              </div>
+              <div class="hero-copy">
+                <h1 id="room-title">Andy's Kitchen</h1>
+                <p id="room-meta" class="room-meta"></p>
+                <div class="room-intro">
+                  <div id="view-modes" class="entry-actions">
+                    <button id="enter-room" class="primary" type="button" disabled>Enter room ▶</button>
+                  </div>
+                  <p id="landing-status" role="status">Loading rooms…</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="status-bar"><span>Ready</span><span>Drag dots or use your hand to move things</span></div>
+        </div>
+      </div>
+      <footer class="taskbar">
+        <span class="task">Room Explorer</span>
+        <span id="clock" class="clock"></span>
+      </footer>
+    </section>

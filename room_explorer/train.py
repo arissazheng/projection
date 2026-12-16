@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from . import reconstruction as rr
+from .capture_quality import assess, summary, write_capture
 from .ply import write_ply
 from .scene_format import write_viewer_settings
 
@@ -31,6 +32,9 @@ def require_cuda() -> None:
 
 # ---------------------------------------------------------------- data loading
 
+MIN_VIEW_POINTS = 20
+
+
 def load_dataset(training: Path):
     """Read the undistorted, oriented COLMAP model written by the repo pipeline."""
     import pycolmap
@@ -38,8 +42,15 @@ def load_dataset(training: Path):
 
     model = pycolmap.Reconstruction(training / 'sparse')
     images, viewmats, Ks = [], [], []
+    unanchored = []
     for image_id in sorted(model.reg_image_ids(), key=lambda i: model.image(i).name):
         image = model.image(image_id)
+        # The global mapper can register a view that sees almost none of the room's points.
+        # Its pose is then arbitrary (it can sit thousands of units away), which would wreck
+        # the scene scale and feed the trainer a wrong camera.
+        if sum(point.has_point3D() for point in image.points2D) < MIN_VIEW_POINTS:
+            unanchored.append(image.name)
+            continue
         camera = model.camera(image.camera_id)
         path = training / 'images' / image.name
         if not path.is_file():
@@ -57,6 +68,9 @@ def load_dataset(training: Path):
         viewmats.append(w2c)
         Ks.append(K)
 
+    if unanchored:
+        log(f'Skipping {len(unanchored)} views that see fewer than {MIN_VIEW_POINTS} room points: '
+            + ', '.join(unanchored))
     points = np.array([p.xyz for p in model.points3D.values()], dtype=np.float32)
     colors = np.array([p.color for p in model.points3D.values()], dtype=np.float32) / 255.0
     if len(images) < 3 or len(points) < 10:
@@ -203,8 +217,24 @@ def train(training: Path, output: Path, steps: int, sh_degree: int = 3, max_spla
 
 # ---------------------------------------------------------------- full pipeline
 
-def build_scene(paths: list[Path], output: Path, steps: int, *, align_only: bool) -> None:
-    kind = rr.input_kind(paths)
+def capture_plan(paths: list[Path], frames: Path | None) -> tuple[str, Path | list[Path] | None, list[Path]]:
+    """Decide how to read the inputs: one capture (kind 'video' or 'photos'), or several captures
+    ('captures'), the way Room Explorer builds a room with added clips.
+
+    Returns (kind, base, clips). For several captures, base is a saved frames folder or the first
+    video, and clips are the remaining videos."""
+    if frames is not None:
+        if not frames.is_dir() or not any(folder.is_dir() for folder in frames.iterdir()):
+            raise ValueError(f'{frames} must be a frames folder from Room Explorer, with one subfolder per capture.')
+        return 'captures', frames, paths
+    if len(paths) > 1 and all(path.suffix.lower() in rr.VIDEO_EXTENSIONS for path in paths):
+        return 'captures', [paths[0]], paths[1:]
+    return rr.input_kind(paths), None, []
+
+
+def build_scene(paths: list[Path], output: Path, steps: int, *, align_only: bool,
+                frames: Path | None = None) -> None:
+    kind, base, clips = capture_plan(paths, frames)
     if output.exists():
         raise ValueError(f'Output already exists. Choose a new folder: {output}')
     if not align_only:
@@ -212,11 +242,12 @@ def build_scene(paths: list[Path], output: Path, steps: int, *, align_only: bool
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as temporary:
         run = Path(temporary) / 'room'
-        prepare_and_train(paths, run, kind, steps, align_only)
+        prepare_and_train(paths, run, kind, steps, align_only, base=base, clips=clips)
         run.rename(output)
 
 
-def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align_only: bool) -> None:
+def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align_only: bool,
+                      base: Path | list[Path] | None = None, clips: list[Path] = ()) -> None:
     work = run / 'work'
     dataset = work / 'dataset'
     dataset.mkdir(parents=True)
@@ -226,8 +257,12 @@ def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align
     def report(state, message):
         log(f'{state}: {message}')
 
-    report('preparing', 'Extracting video frames…' if kind == 'video' else 'Preparing photos…')
-    count = rr.prepare_images(paths, kind, dataset / 'images')
+    if kind == 'captures':
+        report('preparing', 'Preparing the frames of every capture…')
+        count = rr.prepare_captures(base, list(clips), dataset / 'images')
+    else:
+        report('preparing', 'Extracting video frames…' if kind == 'video' else 'Preparing photos…')
+        count = rr.prepare_images(paths, kind, dataset / 'images')
     log(f'{count} frames ready')
     model = rr.align_images(dataset, dataset / 'images', kind, count, report)
     log(f'COLMAP aligned {model.num_reg_images()} of {count} images, {model.num_points3D()} points')
@@ -235,6 +270,9 @@ def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align
     training, model = rr.prepare_training_data(model, dataset / 'images', dataset)
     registered = model.num_reg_images()
     camera = rr.orient_model(model)
+    quality = assess(model, count)
+    write_capture(run, quality)
+    log(summary(quality))
     model.write(training / 'sparse')
     log(f'Alignment finished in {(time.time() - t0) / 60:.1f} min')
     metadata = {
@@ -253,16 +291,23 @@ def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('inputs', type=Path, nargs='+', help='One video or 12–500 photos')
+    parser.add_argument('inputs', type=Path, nargs='*',
+                        help='One video, 12–500 photos, or several videos of the same room (main video first)')
+    parser.add_argument('--frames', type=Path,
+                        help='Frames folder of a Room Explorer room (.room-explorer/scenes/<id>/frames); '
+                             'any videos given are added as clips')
     parser.add_argument('--output', type=Path, required=True, help='New folder for the room and its aligned views')
     parser.add_argument('--steps', type=int, default=7000)
     parser.add_argument('--align-only', action='store_true')
     args = parser.parse_args()
     if args.steps < 1:
         parser.error('--steps must be positive')
+    if not args.inputs and not args.frames:
+        parser.error('Give a capture or --frames.')
+    frames = args.frames.expanduser().resolve() if args.frames else None
     output = args.output.expanduser().resolve()
     try:
-        build_scene(args.inputs, output, args.steps, align_only=args.align_only)
+        build_scene(args.inputs, output, args.steps, align_only=args.align_only, frames=frames)
     except ValueError as error:
         parser.error(str(error))
     log(f'Output saved to {output}')

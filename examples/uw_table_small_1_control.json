@@ -1,0 +1,15 @@
+{
+  "scene": "table_small_1",
+  "reference": 73,
+  "witnesses": [47, 99],
+  "annotation_resolution": [512, 384],
+  "desk_plane_patch": [[118,224],[202,219],[207,315],[123,320]],
+  "desk_extent_polygon": [[8,140],[124,125],[221,113],[340,138],[426,182],[461,230],[470,295],[448,380],[1,380],[1,163]],
+  "objects": [
+    {"id": "red_mug", "parent": "desk", "polygon": [[46,190],[68,183],[99,187],[112,202],[112,251],[102,264],[65,271],[40,264],[35,242],[40,224],[46,219]]},
+    {"id": "soda_can", "parent": "desk", "polygon": [[175,153],[184,142],[204,138],[215,145],[216,184],[211,205],[198,216],[177,213],[173,201]]},
+    {"id": "cereal_box", "parent": "desk", "polygon": [[273,25],[387,40],[386,55],[362,127],[347,195],[251,178],[257,116],[261,75]]},
+    {"id": "white_bowl", "parent": "desk", "polygon": [[222,267],[235,252],[253,243],[277,242],[297,252],[313,268],[318,286],[315,305],[299,322],[280,334],[251,327],[231,313],[222,292]]}
+  ],
+  "label_basis": "Direct table support and no stack are visible in frames 47, 73, and 99. This is an ordinary side-by-side control selected without model predictions, not a hard near miss."
+}
