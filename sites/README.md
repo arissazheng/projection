@@ -1,6 +1,6 @@
 # Room Explorer sites
 
-GitHub Pages serves the project report at the repository's site root. Its demo links open the player under `play/` and the combined reconstruction at `play/?room=kitchen-living-room`.
+GitHub Pages serves the project report at the repository's site root. The landing page embeds the player under `play/`. The combined reconstruction also opens directly at `play/?room=kitchen-living-room`.
 
 ## Build and preview
 

@@ -69,6 +69,10 @@ def build(output: Path, tools: Path, fetch_lfs: bool, player_only: bool) -> None
 
     if not player_only:
         shutil.copytree(REPORT, output, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.gitattributes'))
+        index = output / 'index.html'
+        report = index.read_text(encoding='utf-8')
+        index.write_text(report.replace('https://arissazheng.github.io/projection/play/', 'play/'),
+                         encoding='utf-8')
         output = output / 'play'
     build_player(output, tools, scenes, files)
 
