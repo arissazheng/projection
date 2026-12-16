@@ -360,6 +360,7 @@ def main():
     p.add_argument('--min-views', type=int, default=3)
     p.add_argument('--min-fraction', type=float, default=0.5,
                    help='share of the frames with the object in view where a splat must fall inside its mask')
+    p.add_argument('--save-votes', action='store_true', help='also write work/votes.npz for tuning growth')
     p.add_argument('--no-grow', action='store_true',
                    help="keep only splats seen on objects' surfaces (skip adding their backs and insides)")
     p.add_argument('--min-splats', type=int, default=100)
@@ -458,10 +459,19 @@ def main():
         remap[group] = object_ids[uf3.find(group)]
     labels = np.where(labels >= 0, remap[labels], -1).astype(np.int32)
 
-    if not args.no_grow and roots:
-        t2 = time.time()
+    if roots:
         votes = merge_columns(votes, remap, len(roots))
         chance = merge_columns(chance, remap, len(roots))
+        if args.save_votes:
+            # Per-object vote tables for the splats that were ever judged, so growth can be
+            # tuned offline (python -m room_explorer.segment_grow) without rerunning voting.
+            seen = np.nonzero(chance.any(1))[0]
+            np.savez_compressed(work / 'votes.npz', index=seen.astype(np.int32),
+                                votes=votes[seen].astype(np.int16), chance=chance[seen].astype(np.int16),
+                                labels=labels)
+            log(f'Saved vote tables for {len(seen):,} splats to {work / "votes.npz"}')
+    if not args.no_grow and roots:
+        t2 = time.time()
         scales = np.exp(gs[1]).max(1)
         before = np.bincount(labels[labels >= 0], minlength=len(roots))
         labels, added = grow(means, scales, labels, votes, chance, args.min_splats)
