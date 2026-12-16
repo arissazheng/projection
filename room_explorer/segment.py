@@ -406,6 +406,14 @@ def in_footprint(points, cells, cell=0.01):
     return np.isin(keys, cells)
 
 
+def floor_level(means, flat):
+    """y of the floor (+y down): the 99th percentile of all splat heights, if flat splats lie
+    there. The floor is the lowest thing in a room; on planes it is a small share next to
+    counters and walls, so percentiles of flat splats alone land on a counter."""
+    y = float(np.percentile(means[:, 1], 99))
+    return y if (flat & (np.abs(means[:, 1] - y) < 0.02)).sum() >= 100 else None
+
+
 def support_level(means, flat, pts, reach=0.3):
     """y of the flat surface right under an object (+y down), or None if there is none within reach."""
     bottom = np.percentile(pts[:, 1], 98)
@@ -433,7 +441,7 @@ def touching(means, seeds, cand, step=0.015, budget=None):
 
 
 def fill_columns(means, labels, flat, strict, n, min_splats, base_gap=0.004, claimed=None, names=None,
-                 votes=None, chance=None, reject_fraction=0.2):
+                 votes=None, chance=None, reject_fraction=0.2, floor=None):
     """Give each object the unlabeled splats under it inside its own floor-plan footprint,
     down to just above the surface it stands on.
 
@@ -444,6 +452,7 @@ def fill_columns(means, labels, flat, strict, n, min_splats, base_gap=0.004, cla
     same name had claimed before being dissolved as a chain (claimed: object index per
     splat, names: name per object), and that this object's own views did not clearly show
     outside its mask (visible with it at least 3 times, inside under reject_fraction of them).
+    `floor` (y of the floor) is the support of anything standing within reach above it.
     """
     labels = labels.copy()
     filled = {}
@@ -453,9 +462,16 @@ def fill_columns(means, labels, flat, strict, n, min_splats, base_gap=0.004, cla
             continue
         pts = means[own]
         support = support_level(means, flat, pts)
+        top, bottom = np.percentile(pts[:, 1], [2, 98])
+        if floor is not None and 0 < floor - bottom < 0.3 and (support is None or support < floor - 0.03):
+            # A bin standing on the floor can have a flat ledge of its own; if the floor shows
+            # right around it, the floor is what it stands on.
+            near_floor = np.nonzero((np.abs(means[:, 1] - floor) < 0.02)
+                                    & np.all(np.abs(means[:, [0, 2]] - pts[:, [0, 2]].mean(0)) < 0.5, 1))[0]
+            if in_footprint(means[near_floor], footprint(pts, dilate=10)).sum() >= 20:  # floor round it
+                support = floor
         if support is None:
             continue
-        top, bottom = np.percentile(pts[:, 1], [2, 98])
         free = (labels < 0) & ~strict & (means[:, 1] > bottom) & (means[:, 1] < support - base_gap)
         if claimed is not None:
             same = np.array([names[c] == names[o] for c in range(len(names))] + [False])
@@ -667,8 +683,9 @@ def split_parts(means, labels, n, gap=0.02, min_part=300, part_share=0.25, attac
     One SAM 3 track sometimes covers two neighbours (a bottle and the paper towel roll
     beside it). Clusters more than `gap` apart with at least max(min_part, part_share of
     the object) splats become objects of their own. Smaller clusters join the nearest big
-    one if within `attach`, or if they lie right under it inside its outline (within
-    `under`); otherwise they return to the room rather than fly along.
+    one if within `attach`, or if they lie right under or over it inside its outline
+    (within `under`: a bin's lower half, a bottle's cap); otherwise they return to the
+    room rather than fly along.
     Returns (labels, parent) where parent[i] is the input object of output object i.
     """
     from scipy.sparse.csgraph import connected_components
@@ -694,14 +711,18 @@ def split_parts(means, labels, n, gap=0.02, min_part=300, part_share=0.25, attac
             if dist[nearest] < attach:
                 owner[comp == c] = nearest
                 continue
-            # A piece right under a big one, inside its outline, is the rest of it (a bin's
-            # lower half below a band that was taken for a flat surface).
+            # A piece right under or over a big one, inside its outline, is the rest of it.
             piece = means[idx[comp == c]]
             for b in big:
                 body = means[idx[comp == b]]
-                below = np.median(piece[:, 1]) > np.percentile(body[:, 1], 90)
-                close = piece[:, 1].min() - np.percentile(body[:, 1], 98) < under
-                if below and close and in_footprint(piece, footprint(body)).mean() > 0.5:
+                lo, hi = np.percentile(body[:, 1], [2, 98])
+                below = np.median(piece[:, 1]) > np.percentile(body[:, 1], 90) and piece[:, 1].min() - hi < under
+                above = np.median(piece[:, 1]) < np.percentile(body[:, 1], 10) and lo - piece[:, 1].max() < under
+                inside = in_footprint(piece, footprint(body)).mean() > 0.5
+                # a jug's cap sits off its body's centre; over it is enough
+                over = np.all((piece[:, [0, 2]].mean(0) > body[:, [0, 2]].min(0) - 0.03)
+                              & (piece[:, [0, 2]].mean(0) < body[:, [0, 2]].max(0) + 0.03))
+                if (below and inside) or (above and over):
                     owner[comp == c] = b
                     break
         for c in big:
@@ -710,13 +731,14 @@ def split_parts(means, labels, n, gap=0.02, min_part=300, part_share=0.25, attac
     return out, parent
 
 
-def merge_stacked(means, labels, parent, names=None, touch=0.015, share=0.6, name_share=0.3):
+def merge_stacked(means, labels, parent, names=None, touch=0.015, share=0.6, name_share=0.3, seam=0.6):
     """Merge touching pieces that are one object.
 
     SAM 3 sometimes outlines the top of a bottle or the front of a roll as one thing and
     the rest as another. Touching pieces merge when one lies mostly inside the other's
-    floor-plan footprint, or a third of it when both got the same name
-    (side by side, like two bottles in a row, they share much less).
+    floor-plan footprint, or a third of it when both got the same name and one sits above
+    the other or most of the smaller one lies along the seam (two bottles in a row stand
+    at the same height and touch along less than `seam` of the smaller one).
     Returns (labels, parent) renumbered.
     """
     from scipy.spatial import cKDTree
@@ -732,8 +754,20 @@ def merge_stacked(means, labels, parent, names=None, touch=0.015, share=0.6, nam
                 continue
             small, big = (a, b) if sizes[a] < sizes[b] else (b, a)
             same_name = names is not None and names[a] == names[b]
-            if np.isin(cells[small], cells[big]).mean() < (name_share if same_name else share):
-                continue
+            overlap = np.isin(cells[small], cells[big]).mean()
+            if overlap < share:
+                # Below `share`, same-name pieces merge only when one sits on top of the
+                # other (a bottle's cap and body), not side by side at the same height.
+                if not same_name or overlap < name_share:
+                    continue
+                ys, yb = means[labels == small, 1], means[labels == big, 1]
+                lo, hi = np.percentile(yb, [20, 80])
+                if lo <= np.median(ys) <= hi:
+                    # Side by side: two halves of one appliance share a long seam; two
+                    # bottles in a row touch along less of their surface.
+                    near = trees[big].query(trees[small].data, distance_upper_bound=touch)[0] < touch
+                    if near.mean() < seam:
+                        continue
             if trees[big].query(trees[small].data, distance_upper_bound=touch)[0].min() < touch:
                 uf.union(a, b)
     groups = {}
@@ -966,10 +1000,11 @@ def main():
             log(f'Returned {len(dropped)} objects wider than 0.6 units to the room: {dropped}')
         flat, strict = flat_surface(means, find_planes(means[labels < 0]))
         labels = strip_surface(means, colors, labels, flat)
+        floor = floor_level(means, flat)
         filled = {}
         for _ in range(4):  # an object's outline grows as it takes back its pieces; look again
             labels, more = fill_columns(means, labels, flat, strict, len(roots), args.min_splats,
-                                        claimed=claimed, names=names, votes=votes, chance=chance)
+                                        claimed=claimed, names=names, votes=votes, chance=chance, floor=floor)
             for g, count in more.items():
                 filled[g] = filled.get(g, 0) + count
             if not sum(more.values()):
@@ -989,6 +1024,10 @@ def main():
         _, first_names = name_parts(labels, parent, votes, chance, names)
         labels, parent = merge_stacked(means, labels, parent, first_names)
         columns, part_names = name_parts(labels, parent, votes, chance, names)
+        if floor is not None:
+            # Splitting can strand the lower half of a bin standing on the floor; fill the
+            # final pieces down to the floor again.
+            labels, _ = fill_columns(means, labels, flat, strict, len(parent), args.min_splats, floor=floor)
         labels, unseen = drop_unseen(labels, part_names, names, votes, chance)
         if any(unseen.values()):
             log('Returned splats no view put in their object: ' + ', '.join(f'{part_names[g]}: -{n}' for g, n in sorted(unseen.items()) if n))
