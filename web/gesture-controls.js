@@ -2,6 +2,7 @@ const FINGERS = [[6, 8], [10, 12], [14, 16], [18, 20]];
 const FRAME_INTERVAL_MS = 50;
 const STALE_FRAME_MS = 250;
 const FORWARD_INPUT = 0.24;
+const trackerUrl = new URL('../hand-tracker/', import.meta.url);
 
 export function poseOf(landmarks) {
   if (!landmarks) return null;
@@ -135,11 +136,11 @@ export async function startGestures({
   if (signal.aborted) return;
 
   try {
-    const { FilesetResolver, HandLandmarker } = await import('/hand-tracker/vision_bundle.mjs');
-    const fileset = await FilesetResolver.forVisionTasks('/hand-tracker/wasm');
+    const { FilesetResolver, HandLandmarker } = await import(new URL('vision_bundle.mjs', trackerUrl).href);
+    const fileset = await FilesetResolver.forVisionTasks(new URL('wasm', trackerUrl).href);
     if (signal.aborted) return;
     landmarker = await HandLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: '/hand-tracker/hand_landmarker.task', delegate: 'CPU' },
+      baseOptions: { modelAssetPath: new URL('hand_landmarker.task', trackerUrl).href, delegate: 'CPU' },
       runningMode: 'VIDEO',
       numHands: 1,
     });
