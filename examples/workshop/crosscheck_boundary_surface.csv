@@ -1,0 +1,8 @@
+condition,retained,two_free,four_free,delta_pp
+freiburg2_desk,2135,59,48,-0.5152224824355972
+freiburg3_cabinet,669,45,48,0.4484304932735426
+freiburg3_long_office_household,2458,58,53,-0.20341741253051263
+graspnet_0017_kinect,9,0,0,0.0
+graspnet_0017_realsense,4,0,0,0.0
+graspnet_0114_kinect,19,0,0,0.0
+graspnet_0114_realsense,12,2,3,8.333333333333334

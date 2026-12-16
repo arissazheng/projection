@@ -9,6 +9,9 @@ OBJECT_BACKGROUND = 'scene_without_objects.ply'
 # background with the floor or tabletop under each object patched. When it sits beside
 # OBJECT_BACKGROUND, the server serves it in that file's place.
 OBJECT_BACKGROUND_FILLED = 'scene_without_objects_filled.ply'
+# Written by `python -m room_explorer.clean_objects OBJECTS_DIR`: the background with object splats
+# that segmentation missed moved into the objects. Served in preference to both files above.
+OBJECT_BACKGROUND_CLEAN = 'scene_without_objects_clean.ply'
 
 
 def write_viewer_settings(result: Path, camera: dict) -> None:

@@ -1,0 +1,27 @@
+{
+  "sequence": "TUM RGB-D freiburg1_desk",
+  "annotation_resolution": [512, 384],
+  "scope": "Hand-annotated polygons and direct support parents from two source RGB views of one public sequence. Only the listed objects are scored; these are not exhaustive scene graphs. Desktop roots are treated as movable for the scripted replay.",
+  "cases": [
+    {
+      "id": "mouse_pad_desk", "rgb_timestamp": 1305031459.327632,
+      "desk_outline": [[236, 148], [512, 143], [512, 383], [143, 383]],
+      "clear_desk": [[197, 271], [306, 278], [301, 301], [182, 331]],
+      "objects": [
+        {"id":"pad","parent":"desk","polygon":[[298,344],[357,307],[465,337],[504,383],[359,383]]},
+        {"id":"mouse","parent":"pad","polygon":[[361,326],[370,316],[384,314],[394,321],[397,332],[392,342],[378,344],[362,339]]},
+        {"id":"laptop","parent":"desk","polygon":[[205,234],[247,221],[259,131],[294,142],[333,170],[314,258],[230,274]]}
+      ]
+    },
+    {
+      "id": "controller_envelope_desk", "rgb_timestamp": 1305031467.659626,
+      "desk_outline": [[34,111],[242,65],[512,76],[511,165],[182,317],[64,168]],
+      "clear_desk": [[88,174],[113,187],[118,191],[144,204],[131,228],[111,210]],
+      "objects": [
+        {"id":"envelope","parent":"desk","polygon":[[173,222],[209,204],[248,224],[304,249],[249,289]]},
+        {"id":"controller","parent":"envelope","polygon":[[179,233],[185,223],[194,220],[210,223],[221,228],[235,231],[238,245],[233,260],[224,263],[214,255],[205,242],[192,250],[179,253],[176,246]]},
+        {"id":"keyboard","parent":"desk","polygon":[[333,149],[405,112],[451,126],[429,156],[377,185]]}
+      ]
+    }
+  ]
+}
