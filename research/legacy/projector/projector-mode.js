@@ -1,4 +1,4 @@
-import { poseOf } from './gesture-controls.js';
+import { poseOf } from '../../../web/gesture-controls.js';
 import { floorMapping } from './projector-floor.js';
 import { bodySample, upperBodyPosition } from './projector-pose.js';
 import { trackProjector } from './projector-tracking.js';

@@ -20,3 +20,6 @@ __pycache__/
 *_filled.ply
 !examples/andys_kitchen_interactive/objects/scene_without_objects_filled.ply
 *.orig.ply
+
+/node_modules/
+/.scratch/

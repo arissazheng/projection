@@ -22,7 +22,8 @@ from pathlib import Path
 import numpy as np
 import pycolmap
 
-CAPTURE_FILE = 'capture.json'
+from .bundled_rooms import CAPTURE_FILE
+
 VIEWER_AXES = np.array([-1.0, -1.0, 1.0])  # SuperSplat flips the PLY's x and y on load
 WELL_TRIANGULATED_DEG = 5.0  # a point counts as well placed above this angle
 MAX_RAYS = 16  # cameras per point used to estimate its widest angle
@@ -105,3 +106,7 @@ def summary(quality: dict) -> str:
 
 def write_capture(result: Path, quality: dict) -> None:
     (result / CAPTURE_FILE).write_text(json.dumps(quality), encoding='utf-8')
+
+
+def public_grade(quality: dict) -> dict:
+    return {**{key: value for key, value in quality.items() if key != 'cameras'}, 'summary': summary(quality)}

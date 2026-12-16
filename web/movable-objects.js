@@ -1,3 +1,5 @@
+import { attachOverlays, objectBounds } from './object-overlays.js';
+
 const PICKUP_RANGE = 1.2;
 const PICKUP_RADIUS = 0.2;
 const HOLD_DISTANCE = 0.55;
@@ -59,7 +61,8 @@ export async function attachObjects(viewer, url, signal, onSelection) {
   const labels = objects.map(({ label }) => label.charAt(0).toUpperCase() + label.slice(1));
   for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
   const ordinals = new Map();
-  const items = objects.map(({ id, center }, index) => {
+  const items = objects.map((object, index) => {
+    const { id, center } = object;
     const entity = new Entity(`object-${id}`, app);
     // The source PLYs share the room's coordinates. Match SuperSplat's import rotation.
     entity.setLocalEulerAngles(0, 0, 180);
@@ -69,10 +72,13 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     const number = (ordinals.get(label) ?? 0) + 1;
     ordinals.set(label, number);
     const name = counts.get(label) > 1 ? `${label} ${number}` : label;
-    return { entity, center: [-center[0], -center[1], center[2]], label: name };
+    return { entity, center: [-center[0], -center[1], center[2]], label: name,
+      bounds: objectBounds(object), restHeight: entity.getPosition().y };
   });
+  const overlays = attachOverlays(layer, cameraEntity, items);
   let drag;
   let held;
+  let highlighted;
 
   // A dot on every movable object tells people what can be moved. With a mouse, drag a dot to slide
   // its object along the floor; with gestures, the dots mark what a fist can pick up.
@@ -97,6 +103,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
       item.dot.style.left = `${screen.x}px`;
       item.dot.style.top = `${screen.y}px`;
     }
+    overlays.update(drag?.item ?? held?.item ?? highlighted);
   }
 
   function setHeld(next) {
@@ -168,10 +175,23 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     drag.item.dot.classList.remove('active');
     drag = undefined;
     onSelection(false);
+    placeDots();
   }
 
   items.forEach((item) => {
     const { dot } = item;
+    for (const event of ['pointerenter', 'focus']) {
+      dot.addEventListener(event, () => {
+        highlighted = item;
+        placeDots();
+      }, { signal });
+    }
+    for (const event of ['pointerleave', 'blur']) {
+      dot.addEventListener(event, () => {
+        if (highlighted === item) highlighted = undefined;
+        placeDots();
+      }, { signal });
+    }
     dot.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || drag || held) return;
       const point = planePoint(event, item);
@@ -200,6 +220,7 @@ export async function attachObjects(viewer, url, signal, onSelection) {
     release();
     endDrag();
     app.off('frameend', placeDots);
+    overlays.destroy();
     for (const dot of dots) dot.remove();
     layer.hidden = true;
   }, { once: true });

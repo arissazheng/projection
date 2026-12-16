@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from . import reconstruction as rr
+from .capture_quality import assess, summary, write_capture
 from .ply import write_ply
 from .scene_format import write_viewer_settings
 
@@ -269,6 +270,9 @@ def prepare_and_train(paths: list[Path], run: Path, kind: str, steps: int, align
     training, model = rr.prepare_training_data(model, dataset / 'images', dataset)
     registered = model.num_reg_images()
     camera = rr.orient_model(model)
+    quality = assess(model, count)
+    write_capture(run, quality)
+    log(summary(quality))
     model.write(training / 'sparse')
     log(f'Alignment finished in {(time.time() - t0) / 60:.1f} min')
     metadata = {

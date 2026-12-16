@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attachObjects } from '../web/movable-objects.js';
-import { readSupportGraph } from '../web/support-review.mjs';
+import { attachObjects } from '../research/legacy/support-editor.mjs';
+import { readSupportGraph } from '../research/legacy/support-review.mjs';
 
 const edges = [
   { child: 1, parent: 0, state: 'contact' },

@@ -17,6 +17,7 @@ import numpy as np
 import pycolmap
 from PIL import Image, ImageOps
 
+from .capture_quality import assess, summary, write_capture
 
 REPO = Path(__file__).resolve().parent.parent
 WORKSPACE = REPO / '.room-explorer'
@@ -399,28 +400,29 @@ def save_frames(dataset: Path, kind: str, destination: Path) -> None:
 
 
 def reconstruct(paths: list[Path], dataset: Path, output: Path, steps: int,
-                report: ProgressCallback) -> tuple[dict, int, int]:
+                report: ProgressCallback, on_quality: Callable[[dict], None] | None = None) -> tuple[dict, int, int]:
     kind = input_kind(paths)
     dataset.mkdir()
     images = dataset / 'images'
     report('preparing', 'Extracting video frames…' if kind == 'video' else 'Preparing photos…')
     with timed('frames'):
         count = prepare_images(paths, kind, images)
-    return _align_and_train(dataset, kind, count, output, steps, report)
+    return _align_and_train(dataset, kind, count, output, steps, report, on_quality)
 
 
 def reconstruct_with_clips(base: Path | list[Path], clips: list[Path], dataset: Path, output: Path, steps: int,
-                           report: ProgressCallback) -> tuple[dict, int, int]:
+                           report: ProgressCallback,
+                           on_quality: Callable[[dict], None] | None = None) -> tuple[dict, int, int]:
     """Rebuild a room from its earlier frames (or original upload) plus added video clips."""
     dataset.mkdir()
     report('preparing', 'Extracting frames from the added clips…')
     with timed('frames'):
         count = prepare_captures(base, clips, dataset / 'images')
-    return _align_and_train(dataset, 'captures', count, output, steps, report)
+    return _align_and_train(dataset, 'captures', count, output, steps, report, on_quality)
 
 
 def _align_and_train(dataset: Path, kind: str, count: int, output: Path, steps: int,
-                     report: ProgressCallback) -> tuple[dict, int, int]:
+                     report: ProgressCallback, on_quality: Callable[[dict], None] | None) -> tuple[dict, int, int]:
     brush = brush_binary()
     images = dataset / 'images'
     model = align_images(dataset, images, kind, count, report)
@@ -432,8 +434,13 @@ def _align_and_train(dataset: Path, kind: str, count: int, output: Path, steps: 
         raise ValueError(f'Only {registered} of {count} views had usable camera calibration. '
                          'Try capturing more overlapping views with the same lens and zoom.')
     camera = orient_model(model)
+    quality = assess(model, count)
+    LOG.info('capture check: %s', summary(quality))
+    if on_quality:
+        on_quality(quality)
     model.write(training_input / 'sparse')
     output.mkdir()
+    write_capture(output, quality)
     with timed('training'):
         train_splat(brush, training_input, output, steps, registered, count, report)
     return camera, registered, count
