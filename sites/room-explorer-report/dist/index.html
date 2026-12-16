@@ -6,7 +6,7 @@
   <meta name="description" content="Room Explorer is a CS 180 project that turns a video of a real room into a gesture-controlled 3D walkthrough.">
   <meta name="theme-color" content="#151614">
   <title>Room Explorer — A CS 180 Project</title>
-  <link rel="stylesheet" href="styles.css?v=report-2">
+  <link rel="stylesheet" href="styles.css?v=report-3">
   <script src="explore.js?v=report-2" defer></script>
 </head>
 <body>
@@ -18,6 +18,7 @@
         <a href="#method">Method</a>
         <a href="#interaction">Demo</a>
         <a href="#results">Results</a>
+        <a href="#findings">Research</a>
       </nav>
       <a class="source-link" href="https://github.com/arissazheng/projection">Source code</a>
     </div>
@@ -100,39 +101,112 @@
       <div class="shell">
         <div class="section-head">
           <h2>Results</h2>
-          <p>Seven saved rooms are available in the player. We checked navigation, object movement, and recovery after hand tracking drops out.</p>
-        </div>
-        <section id="stitching" aria-labelledby="stitching-title">
-          <h3 id="stitching-title">Two recordings, one room</h3>
-          <p class="result-copy">COLMAP aligned the kitchen and living-room clips in a shared coordinate system. The resulting scene lets you walk between both spaces. Matching details in overlapping views are what make such an alignment possible.</p>
-          <figure class="feature-view">
-            <img src="assets/combined-room.webp" width="1056" height="600" alt="The connected reconstruction shown from the kitchen and the living room" loading="lazy">
-            <figcaption class="view-strip">
-              <span>Kitchen and living-room views from the same reconstruction</span>
-              <a href="play/?room=kitchen-living-room">Open the combined room</a>
-            </figcaption>
-          </figure>
-        </section>
-        <div class="findings">
-          <article><h3>Reconstruction limits</h3><p>Sparse coverage blurs surfaces outside the captured viewpoints, and patches only approximate hidden areas. The viewer has no collision geometry.</p></article>
-          <article><h3>Interaction limits</h3><p>Lighting and occlusion can interrupt hand tracking. We used the camera preview and session logs to inspect dropouts. The walkthrough and gesture checks were qualitative.</p></article>
+          <p>We reconstructed seven playable scenes. Four include movable objects, with 62 objects across the kitchens, hallway, and segmentation test.</p>
         </div>
 
-        <section id="findings" class="research" aria-labelledby="views-title">
-          <div class="section-head">
-            <h2 id="views-title">When more views hurt</h2>
-            <p>In a separate RGB-D experiment, we tested whether additional depth views helped identify empty space near object boundaries.</p>
-          </div>
-          <div class="result-stat">
-            <strong>7.03% to 12.76%</strong>
-            <p>Boundary disagreement with reference depth rose across five captures when we added views from two to four and kept the two-vote rule.</p>
-          </div>
-          <figure class="research-chart">
-            <img src="assets/slide-image-8.webp" width="1410" height="504" alt="Plots of boundary disagreement under different voting rules and thresholds" loading="lazy">
-            <figcaption>Allowing nearby depth readings to veto an empty-space decision kept disagreement roughly flat through six views on three TUM recordings. Other captures and reference choices yielded mixed results.</figcaption>
+        <div class="room-gallery">
+          <figure class="room-result">
+            <a href="play/?room=kitchen-interactive" aria-label="Play Andy’s Kitchen">
+              <img src="assets/result-andys-kitchen.webp" width="1040" height="630" alt="Reconstructed stove and lidded pot in Andy’s Kitchen" loading="lazy">
+            </a>
+            <figcaption><h3>Andy’s Kitchen</h3><p>Five movable objects, including the pot on the stove.</p></figcaption>
           </figure>
-          <p class="research-link"><a href="assets/when-more-views-hurt.pdf">Read the research draft</a></p>
-        </section>
+          <figure class="room-result">
+            <a href="play/?room=arissa-kitchen-6-interactive" aria-label="Play Arissa’s Kitchen">
+              <img src="assets/result-arissas-kitchen.webp" width="1040" height="630" alt="Reconstructed kitchen counter and patterned backsplash in Arissa’s Kitchen" loading="lazy">
+            </a>
+            <figcaption><h3>Arissa’s Kitchen</h3><p>388 aligned views from five captures and 37 movable objects.</p></figcaption>
+          </figure>
+          <figure class="room-result">
+            <a href="play/?room=hallway-clear" aria-label="Play the Hallway">
+              <img src="assets/result-hallway.webp" width="1040" height="630" alt="Reconstructed hallway with a teal wall and a water bottle on the floor" loading="lazy">
+            </a>
+            <figcaption><h3>Hallway</h3><p>A long corridor you can walk down, with a movable water bottle.</p></figcaption>
+          </figure>
+          <figure class="room-result">
+            <a href="play/?room=room1" aria-label="Play Jimmy’s Segmentation Test">
+              <img src="assets/result-jimmy-segmentation.webp" width="1040" height="630" alt="Reconstructed kitchen aisle in Jimmy’s segmentation test" loading="lazy">
+            </a>
+            <figcaption><h3>Jimmy’s Segmentation Test</h3><p>Nineteen separately segmented objects in the same kitchen layout.</p></figcaption>
+          </figure>
+          <figure class="room-result">
+            <a href="play/?room=andys-kitchen-original" aria-label="Play Andy’s original kitchen scan">
+              <img src="assets/result-andys-kitchen-original.webp" width="1040" height="630" alt="A view down the aisle in the original scan of Andy’s Kitchen" loading="lazy">
+            </a>
+            <figcaption><h3>Andy’s Kitchen · Original</h3><p>The original walkthrough before object segmentation.</p></figcaption>
+          </figure>
+          <figure class="room-result">
+            <a href="play/?room=arissa-kitchen-6" aria-label="Play Arissa’s original kitchen scan">
+              <img src="assets/result-arissas-kitchen-original.webp" width="1040" height="630" alt="The stove and tiled walls of Arissa’s original kitchen scan" loading="lazy">
+            </a>
+            <figcaption><h3>Arissa’s Kitchen · Original</h3><p>The original scan from the stove and countertop viewpoint.</p></figcaption>
+          </figure>
+        </div>
+
+        <div class="findings">
+          <article><h3>What we could do</h3><p>We could walk through each saved scene and look into it from new angles. Dragging a segmented item moved its own splats with it. In Andy’s Kitchen, the surface patch filled the opening left under a moved object.</p></article>
+          <article><h3>What still breaks</h3><p>Surfaces can blur or smear beyond the captured path, and the camera can pass through walls. Lighting and hand occlusion can interrupt gesture input. These checks were qualitative.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="stitching" class="section" aria-labelledby="stitching-title">
+      <div class="shell">
+        <div class="section-head">
+          <div><p class="label">Surprising fact</p><h2 id="stitching-title">Two recordings, one continuous room</h2></div>
+          <p>The kitchen and living room were filmed separately, without any shared frames. COLMAP registered all 320 sampled frames into one reconstruction.</p>
+        </div>
+        <figure class="feature-view">
+          <img src="assets/combined-room.webp" width="1056" height="600" alt="Kitchen and living-room views from the same connected reconstruction" loading="lazy">
+          <figcaption class="view-strip">
+            <span>Two views from one scene</span>
+            <a href="play/?room=kitchen-living-room">Open the combined room</a>
+          </figcaption>
+        </figure>
+        <div class="explanation-grid stitch-explanation">
+          <article>
+            <h3>Small details connected the clips</h3>
+            <p>The kitchen clip caught glimpses of the same living-room wall art and flooring that the other clip saw up close. In a replay using every fourth saved frame, the strongest cross-clip pair had 30 feature matches that agreed geometrically.</p>
+          </article>
+          <article>
+            <h3>The shared points fixed the relative orientation</h3>
+            <p>COLMAP used those matches to estimate camera positions and rotations in a common 3D frame. Room Explorer then used the typical camera down direction to level the scene, with the first camera setting the forward direction. Brush trained one model from the aligned views, so you can walk from the kitchen into the living room.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="findings" class="section section-light" aria-labelledby="views-title">
+      <div class="shell">
+        <div class="section-head">
+          <div><p class="label">Research</p><h2 id="views-title">When more views hurt</h2></div>
+          <div class="research-intro">
+            <p>We used RGB-D recordings to test whether depth could rule out a proposed contact, such as a mug sitting on a tray.</p>
+            <a class="button primary" href="assets/when-more-views-hurt.pdf">Read the research draft (PDF)</a>
+          </div>
+        </div>
+        <div class="result-stat">
+          <strong>7.03% → 12.76%</strong>
+          <p>At object boundaries, the share of reference surface points called empty by the rule rose by 5.73 percentage points from two views to four, averaged across three TUM recordings and two GraspNet scenes.</p>
+        </div>
+        <div class="explanation-grid research-explanation">
+          <article>
+            <h3>Two votes could call a point empty</h3>
+            <p>A depth camera voted “empty” if it saw a surface behind the point being tested. A view that saw a surface at the point could veto the decision. The original rule required a smooth patch of depth for either kind of evidence.</p>
+          </article>
+          <article>
+            <h3>The rule lost vetoes at edges</h3>
+            <p>A small patch at a mug’s edge can contain both the mug and the background. The smoothness check discards that patch, even if some pixels see the mug. With one empty vote and a discarded patch, the point stays undecided. Add a view that sees past it and the same two-vote threshold now calls it empty, even though the discarded patch contained the surface.</p>
+          </article>
+          <article>
+            <h3>Nearby pixels could restore a veto</h3>
+            <p>We kept the smoothness check for empty votes and let any valid pixel in a 3 × 3 neighborhood veto if its depth was within 15 mm of the point. Disagreement stayed roughly flat through six views on the three TUM evaluation recordings.</p>
+          </article>
+        </div>
+        <figure class="research-chart">
+          <img src="assets/slide-image-8.webp" width="1410" height="504" alt="Boundary disagreement rises with additional views under the original rule, while the neighborhood veto keeps it roughly flat on the TUM recordings" loading="lazy">
+          <figcaption>The chart compares disagreement with the measured depth reference. Some other recordings and reference choices produced mixed results.</figcaption>
+        </figure>
       </div>
     </section>
 
