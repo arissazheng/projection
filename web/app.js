@@ -3,12 +3,12 @@ import { startRecording } from './session-recorder.js';
 import { attachObjects } from './movable-objects.js';
 import { bindNavigation, cameraControls } from './navigation.js';
 
-const DEFAULT_MODE = 'gestures';
+const appRoot = new URL('../', import.meta.url);
+const isStatic = document.querySelector('base[data-static]') !== null;
+const DEFAULT_MODE = isStatic ? 'keyboard' : 'gestures';
 const ROOM_ORDER = ["Andy's Kitchen", "Arissa's Kitchen"];
 const SENSITIVITY_KEY = 'room-explorer.palmSensitivity';
 const MODE_KEY = 'room-explorer.mode';
-const appRoot = new URL('../', import.meta.url);
-const isStatic = document.querySelector('base[data-static]') !== null;
 
 const landing = document.querySelector('#landing');
 const landingStatus = document.querySelector('#landing-status');
@@ -72,7 +72,8 @@ let selectedRoom;
 let currentRoom;
 let lastEntryMode = DEFAULT_MODE;
 try {
-  if (localStorage.getItem(MODE_KEY) === 'keyboard') lastEntryMode = 'keyboard';
+  const saved = localStorage.getItem(MODE_KEY);
+  if (saved === 'keyboard' || saved === 'gestures') lastEntryMode = saved;
 } catch {
   // Start in the default mode.
 }
@@ -273,6 +274,7 @@ function selectRoom(room) {
   selectedRoom = room;
   roomTitle.textContent = room.title;
   roomMeta.textContent = room.objects ? 'Has movable objects. Drag their dots, or grab them with your hand.' : 'Walk around and take a look.';
+  if (room.modelSize) roomMeta.textContent += ` Scene download is about ${room.modelSize} MB.`;
   for (const button of roomList.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.room === room.url));
   }
@@ -313,7 +315,8 @@ function applyRoute() {
   selectRoom(room);
   document.title = `${room.title} · Room Explorer`;
   const requested = url.searchParams.get('view');
-  const mode = requested === 'keyboard' || requested === 'projector' ? 'keyboard' : DEFAULT_MODE;
+  const mode = requested === 'gestures' ? 'gestures'
+    : requested === 'keyboard' || requested === 'projector' ? 'keyboard' : DEFAULT_MODE;
   const nextUrl = roomUrl(room, mode, url);
   if (nextUrl.href !== url.href) history.replaceState(history.state, '', nextUrl);
   if (room.url === currentRoom?.url && mode !== viewMode) {

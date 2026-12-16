@@ -6,7 +6,7 @@ Room Explorer is a CS 180 project for making 3D walkthroughs from video or overl
 
 Choose **GitHub Actions** under **Settings → Pages → Build and deployment → Source**. The **Deploy Room Explorer to GitHub Pages** workflow runs on pushes to `main` and can also run from the **Actions** tab.
 
-The hosted viewer includes the shared rooms, keyboard and camera controls, and movable objects where available. Use the local server to upload captures, rebuild rooms, or record sessions.
+The project report is the homepage and links to the playable rooms. The hosted viewer includes keyboard and camera controls and movable objects where available. Use the local server to upload captures, rebuild rooms, or record sessions.
 
 ## Run locally
 
